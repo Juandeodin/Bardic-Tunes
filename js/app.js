@@ -125,9 +125,16 @@ document.addEventListener('DOMContentLoaded', () => {
         modal:           document.getElementById('file-explorer-modal'),
         modalClose:      document.getElementById('modal-close'),
         modalLoadFolder: document.getElementById('modal-load-folder'),
+        modalUploadFiles:document.getElementById('modal-upload-files'),
         modalFolderInput:document.getElementById('modal-folder-input'),
+        modalFilesInput: document.getElementById('modal-files-input'),
+        modalHint:       document.getElementById('modal-hint'),
         modalFileTree:   document.getElementById('modal-file-tree'),
     };
+
+    // Etiqueta de la carpeta virtual donde vive la música subida por el usuario.
+    // Debe coincidir con IMPORTED_FOLDER_LABEL en server.js.
+    var IMPORTED_FOLDER_LABEL = 'Mis canciones importadas';
 
     // ============================================
     // CALLBACKS DEL PLAYER
@@ -1126,6 +1133,10 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log('📂 ' + files.length + ' archivos cargados en el explorador');
         };
 
+        fileExplorer.onDeleteFile = function(track) {
+            deleteImportedTrack(track);
+        };
+
         configManager.onFolderLoaded = function(folderName, files) {
             fileExplorer.addFilesFromConfig(files, folderName);
         };
@@ -1133,6 +1144,100 @@ document.addEventListener('DOMContentLoaded', () => {
             if (all.length > 0) console.log('✅ ' + all.length + ' archivos de música disponibles');
         };
         if (configManager.hasFoldersConfigured()) configManager.loadAllFolders();
+
+        // Cargar la música que este usuario ya subió al servidor
+        loadMyUploads();
+    }
+
+    // ============================================
+    // MÚSICA IMPORTADA (subida al servidor por usuario)
+    // ============================================
+
+    function setUploadStatus(text) {
+        if (el.modalHint) el.modalHint.textContent = text;
+    }
+
+    // Trae del servidor la música que el usuario subió previamente y la
+    // muestra en el explorador bajo «Mis canciones importadas».
+    function loadMyUploads() {
+        fetch('/api/my-uploads', {
+            headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
+        })
+            .then(function(r) { return r.ok ? r.json() : { files: [] }; })
+            .then(function(data) {
+                if (data.files && data.files.length > 0) {
+                    fileExplorer.addFilesFromConfig(data.files, IMPORTED_FOLDER_LABEL);
+                }
+            })
+            .catch(function(e) { console.error('Error cargando música importada:', e); });
+    }
+
+    // Sube uno o varios ficheros al servidor (a la carpeta del usuario) y los
+    // añade al explorador. Cada fichero se envía como cuerpo crudo con su nombre
+    // en la cabecera X-File-Name.
+    async function uploadImportedFiles(fileList) {
+        var exts  = fileExplorer.supportedFormats;
+        var files = Array.prototype.filter.call(fileList, function(f) {
+            var i = f.name.lastIndexOf('.');
+            return i !== -1 && exts.indexOf(f.name.slice(i).toLowerCase()) !== -1;
+        });
+        if (files.length === 0) {
+            setUploadStatus('Ningún archivo de audio válido seleccionado.');
+            return;
+        }
+
+        var token    = userMgr.getToken();
+        var uploaded = [];
+        for (var i = 0; i < files.length; i++) {
+            var file = files[i];
+            setUploadStatus('Subiendo ' + (i + 1) + ' de ' + files.length + '… (' + file.name + ')');
+            try {
+                var res = await fetch('/api/upload', {
+                    method:  'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'X-File-Name':   encodeURIComponent(file.name)
+                    },
+                    body: file
+                });
+                if (res.ok) uploaded.push(await res.json());
+                else console.error('Fallo al subir', file.name, res.status);
+            } catch (e) {
+                console.error('Error al subir', file.name, e);
+            }
+        }
+
+        if (uploaded.length > 0) {
+            fileExplorer.addFilesFromConfig(uploaded, IMPORTED_FOLDER_LABEL);
+        }
+        setUploadStatus(uploaded.length === files.length
+            ? '✓ ' + uploaded.length + ' canción(es) subidas a «Mis canciones importadas».'
+            : uploaded.length + ' de ' + files.length + ' subidas (algunas fallaron).');
+    }
+
+    // Borra permanentemente un fichero importado: del servidor, del explorador
+    // y de todas las partidas que lo referencien.
+    function deleteImportedTrack(track) {
+        if (!confirm('¿Borrar «' + (track.displayName || track.name) + '» de tu música importada? '
+            + 'Se quitará también de las partidas que la usen.')) return;
+
+        fetch('/api/upload?file=' + encodeURIComponent(track.fileName || ''), {
+            method:  'DELETE',
+            headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
+        })
+            .then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
+            .then(function() {
+                // Quitar de todas las partidas
+                campaignMgr.getCampaigns().forEach(function(c) {
+                    campaignMgr.removeTrack(c.id, track.path);
+                });
+                playlist.removeTrackByPath(track.path);
+                fileExplorer.removeFileByPath(track.path);
+                renderLibrary();
+                renderCampaignsSidebar();
+                renderQueue();
+            })
+            .catch(function(e) { console.error('No se pudo borrar la canción importada:', e); });
     }
 
     function openModal() {
@@ -1155,9 +1260,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     el.modalLoadFolder.addEventListener('click', function() { el.modalFolderInput.click(); });
-    el.modalFolderInput.addEventListener('change', function(e) {
-        if (e.target.files.length > 0) fileExplorer.processFiles(e.target.files, true);
-    });
+    el.modalUploadFiles.addEventListener('click', function() { el.modalFilesInput.click(); });
+
+    function onPickFiles(e) {
+        if (e.target.files.length > 0) uploadImportedFiles(e.target.files);
+        e.target.value = ''; // permite volver a elegir la misma carpeta/archivos
+    }
+    el.modalFolderInput.addEventListener('change', onPickFiles);
+    el.modalFilesInput.addEventListener('change', onPickFiles);
 
     // ============================================
     // NUEVA PARTIDA

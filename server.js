@@ -11,7 +11,7 @@ const jwt     = require('jsonwebtoken');
 const crypto  = require('crypto');
 
 const app  = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // JWT secret — configura JWT_SECRET en variables de entorno en producción
 const JWT_SECRET = process.env.JWT_SECRET || (() => {
@@ -26,9 +26,15 @@ const JWT_SECRET = process.env.JWT_SECRET || (() => {
 const DATA_DIR      = path.join(__dirname, 'data');
 const CAMPAIGNS_DIR = path.join(DATA_DIR, 'campaigns');
 const USERS_FILE    = path.join(DATA_DIR, 'users.json');
+// Carpeta donde cada usuario sube su propia música ("Mis canciones importadas")
+const UPLOADS_DIR   = path.join(DATA_DIR, 'uploads');
 
 if (!fs.existsSync(DATA_DIR))      fs.mkdirSync(DATA_DIR,      { recursive: true });
 if (!fs.existsSync(CAMPAIGNS_DIR)) fs.mkdirSync(CAMPAIGNS_DIR, { recursive: true });
+if (!fs.existsSync(UPLOADS_DIR))   fs.mkdirSync(UPLOADS_DIR,   { recursive: true });
+
+// Etiqueta de la carpeta virtual que verá el usuario en Bardic Tunes
+const IMPORTED_FOLDER_LABEL = 'Mis canciones importadas';
 
 // ============================================
 // HELPERS: DATOS DE USUARIO
@@ -66,6 +72,57 @@ function verifyToken(req) {
     catch { return null; }
 }
 
+/**
+ * Nombre de carpeta seguro (en disco) para las subidas de un usuario.
+ * Usa el nombre del usuario (los nombres son únicos), saneado para el sistema
+ * de ficheros; si quedara vacío, recurre al userId.
+ */
+function safeUserFolder(username, userId) {
+    let name = String(username || '')
+        .replace(/[\/\\]/g, ' ')          // sin separadores de ruta
+        .replace(/\.\./g, ' ')            // sin traversal
+        .replace(/[<>:"|?*\x00-\x1f]/g, '') // caracteres inválidos en Windows
+        .trim();
+    if (!name) name = String(userId || '').replace(/[^a-z0-9_\-]/gi, '');
+    return name || 'usuario';
+}
+
+/** Sanea el nombre de un fichero subido (sin ruta, sin caracteres peligrosos). */
+function safeFileName(name) {
+    return path.basename(String(name || ''))
+        .replace(/[<>:"|?*\x00-\x1f]/g, '_')
+        .replace(/^\.+/, '')   // que no empiece por punto
+        .trim();
+}
+
+/** Devuelve los tracks (metadatos) subidos por un usuario. */
+function listUserUploads(username, userId) {
+    const folder = safeUserFolder(username, userId);
+    const dir    = path.join(UPLOADS_DIR, folder);
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir)
+        .filter(f => SUPPORTED_FORMATS.includes(path.extname(f).toLowerCase()))
+        .map(f => uploadedTrackMeta(folder, f))
+        .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+}
+
+/** Construye los metadatos de un track subido, tal como los espera el frontend. */
+function uploadedTrackMeta(folder, fileName) {
+    const ext = path.extname(fileName).toLowerCase();
+    const src = '/user-music/' + encodeURIComponent(folder) + '/' + encodeURIComponent(fileName);
+    return {
+        name:        cleanFileName(fileName),
+        displayName: cleanFileName(fileName),
+        fileName:    fileName,
+        folder:      IMPORTED_FOLDER_LABEL,
+        path:        IMPORTED_FOLDER_LABEL + '/' + fileName,
+        src:         src,
+        extension:   ext,
+        isFromServer: true,
+        isImported:  true
+    };
+}
+
 // Formatos de audio soportados
 const SUPPORTED_FORMATS = ['.mp3', '.ogg', '.wav', '.flac', '.m4a', '.aac', '.webm'];
 
@@ -77,6 +134,10 @@ app.use('/data', (_req, res) => res.status(403).json({ error: 'Forbidden' }));
 
 // Body parser para rutas API
 app.use(express.json({ limit: '10mb' }));
+
+// Servir la música subida por los usuarios ("Mis canciones importadas").
+// Va montada en /user-music (no en /data, que está bloqueado más arriba).
+app.use('/user-music', express.static(UPLOADS_DIR));
 
 // Servir archivos estáticos (HTML, CSS, JS, música del proyecto)
 app.use(express.static('.'));
@@ -191,6 +252,78 @@ app.put('/api/campaigns', (req, res) => {
         activeCampaignId: activeCampaignId || null,
         tutorialSeen: !!tutorialSeen
     });
+    res.json({ ok: true });
+});
+
+/**
+ * SUBIDAS: Listar la música importada del usuario autenticado
+ * GET /api/my-uploads → { files: [...] }
+ */
+app.get('/api/my-uploads', (req, res) => {
+    const payload = verifyToken(req);
+    if (!payload) return res.status(401).json({ error: 'No autenticado' });
+    res.json({ files: listUserUploads(payload.username, payload.userId) });
+});
+
+/**
+ * SUBIDAS: Subir un fichero de audio a la carpeta del usuario
+ * POST /api/upload
+ *   Header  X-File-Name: <nombre.ext>  (codificado con encodeURIComponent)
+ *   Body    bytes crudos del fichero (Content-Type de audio/octet-stream)
+ * Devuelve los metadatos del track ya guardado en el servidor.
+ */
+app.post('/api/upload', (req, res) => {
+    const payload = verifyToken(req);
+    if (!payload) return res.status(401).json({ error: 'No autenticado' });
+
+    let rawName;
+    try { rawName = decodeURIComponent(req.headers['x-file-name'] || ''); }
+    catch { rawName = req.headers['x-file-name'] || ''; }
+
+    const fileName = safeFileName(rawName);
+    const ext = path.extname(fileName).toLowerCase();
+    if (!fileName || !SUPPORTED_FORMATS.includes(ext))
+        return res.status(400).json({ error: 'Formato de audio no soportado' });
+
+    const folder = safeUserFolder(payload.username, payload.userId);
+    const dir    = path.join(UPLOADS_DIR, folder);
+    fs.mkdirSync(dir, { recursive: true });
+
+    const dest = path.join(dir, fileName);
+    const ws   = fs.createWriteStream(dest);
+    let failed = false;
+
+    ws.on('error', () => {
+        failed = true;
+        try { fs.unlinkSync(dest); } catch { /* noop */ }
+        if (!res.headersSent) res.status(500).json({ error: 'Error al guardar el fichero' });
+    });
+    req.on('error', () => { failed = true; ws.destroy(); });
+    ws.on('finish', () => {
+        if (failed) return;
+        res.json(uploadedTrackMeta(folder, fileName));
+    });
+
+    req.pipe(ws);
+});
+
+/**
+ * SUBIDAS: Borrar un fichero importado del usuario
+ * DELETE /api/upload?file=<nombre.ext>
+ */
+app.delete('/api/upload', (req, res) => {
+    const payload = verifyToken(req);
+    if (!payload) return res.status(401).json({ error: 'No autenticado' });
+
+    const fileName = safeFileName(req.query.file);
+    if (!fileName) return res.status(400).json({ error: 'Fichero requerido' });
+
+    const folder   = safeUserFolder(payload.username, payload.userId);
+    const filePath = path.join(UPLOADS_DIR, folder, fileName);
+    if (fs.existsSync(filePath)) {
+        try { fs.unlinkSync(filePath); }
+        catch { return res.status(500).json({ error: 'No se pudo borrar' }); }
+    }
     res.json({ ok: true });
 });
 

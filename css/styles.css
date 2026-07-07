@@ -279,6 +279,7 @@ body {
     flex-direction: column;
     overflow: hidden;
     min-height: 0;
+    position: relative;
 }
 
 .library-header {
@@ -520,9 +521,15 @@ body {
 }
 .song-row.selected:hover { background: rgba(201, 162, 39, 0.26); }
 
-/* Barra de acciones de selección */
+/* Barra de acciones de selección — flotante, no desplaza la lista */
 .selection-bar {
-    margin-top: var(--spacing-xs);
+    position: absolute;
+    left: 50%;
+    bottom: var(--spacing-md);
+    transform: translateX(-50%);
+    z-index: 20;
+    max-width: calc(100% - var(--spacing-md) * 2);
+    pointer-events: none;
 }
 .selection-bar.hidden { display: none; }
 .selection-bar-inner {
@@ -534,6 +541,8 @@ body {
     border: 1px solid var(--gold);
     border-radius: var(--border-radius);
     padding: var(--spacing-xs) var(--spacing-sm);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+    pointer-events: auto;
 }
 .selection-count {
     font-family: var(--font-title);

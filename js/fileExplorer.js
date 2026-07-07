@@ -16,6 +16,7 @@ class FileExplorer {
         this.onRemoveTrack = null;   // callback(track)
         this.onAddFolder = null;     // callback(folderPath, files[])
         this.onRemoveFolder = null;  // callback(folderPath, files[])
+        this.onDeleteFile = null;    // callback(track) — borrar del servidor (importadas)
         
         // Estado
         this.selectedFile = null;
@@ -245,12 +246,15 @@ class FileExplorer {
                             ${this._escapeHtml(file.displayName)}
                         </span>
                         <div class="tree-actions">
-                            <button class="btn-tree-action btn-add-track ${isInPlaylist ? 'hidden' : ''}" 
-                                    data-file-path="${this._escapeHtml(file.path)}" 
+                            <button class="btn-tree-action btn-add-track ${isInPlaylist ? 'hidden' : ''}"
+                                    data-file-path="${this._escapeHtml(file.path)}"
                                     title="Añadir a playlist">➕</button>
-                            <button class="btn-tree-action btn-remove-track ${!isInPlaylist ? 'hidden' : ''}" 
-                                    data-file-path="${this._escapeHtml(file.path)}" 
+                            <button class="btn-tree-action btn-remove-track ${!isInPlaylist ? 'hidden' : ''}"
+                                    data-file-path="${this._escapeHtml(file.path)}"
                                     title="Quitar de playlist">➖</button>
+                            ${file.isImported ? `<button class="btn-tree-action btn-delete-file"
+                                    data-file-path="${this._escapeHtml(file.path)}"
+                                    title="Borrar de mi música importada">🗑️</button>` : ''}
                         </div>
                     </div>
                 `;
@@ -383,6 +387,18 @@ class FileExplorer {
             });
         });
         
+        // Botones de borrar fichero importado (del servidor)
+        this.container.querySelectorAll('.btn-delete-file').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const filePath = btn.dataset.filePath;
+                const file = this.files.find(f => f.path === filePath);
+                if (file && this.onDeleteFile) {
+                    this.onDeleteFile(file);
+                }
+            });
+        });
+
         // Botones de añadir carpeta
         this.container.querySelectorAll('.btn-add-folder').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -561,6 +577,24 @@ class FileExplorer {
         }
     }
     
+    /**
+     * Elimina un archivo del explorador (no del servidor) y reconstruye el árbol.
+     * @param {string} filePath
+     */
+    removeFileByPath(filePath) {
+        const idx = this.files.findIndex(f => f.path === filePath);
+        if (idx === -1) return;
+        this.files.splice(idx, 1);
+
+        // Reconstruir la estructura de carpetas desde cero con los archivos restantes
+        this.folderStructure = {};
+        for (const file of this.files) {
+            this._addToFolderStructure(file.path.split('/'), file);
+        }
+        this._sortFolderStructure(this.folderStructure);
+        this.render();
+    }
+
     /**
      * Limpia todos los archivos y la estructura
      */
