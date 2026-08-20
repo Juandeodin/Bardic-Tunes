@@ -201,6 +201,21 @@ body {
 .campaign-item.drag-over-top::before { top: -1px; }
 .campaign-item.drag-over-bottom::after { bottom: -1px; }
 
+/* Partida como destino al arrastrar canciones desde la biblioteca */
+.campaign-item.drop-target {
+    background: rgba(201, 162, 39, 0.18);
+    outline: 2px solid var(--gold);
+    outline-offset: -2px;
+    box-shadow: 0 0 10px var(--gold-glow);
+}
+
+/* Con Shift la canción se mueve en vez de copiarse: borde discontinuo */
+.campaign-item.drop-target.drop-move {
+    outline-style: dashed;
+    background: rgba(139, 58, 58, 0.18);
+    outline-color: var(--gold-light);
+}
+
 .campaign-item.active {
     background: rgba(201, 162, 39, 0.15);
     border-left: 3px solid var(--gold);
@@ -1026,6 +1041,147 @@ body {
 }
 
 /* ============================================
+   BARRA DE PREESCUCHA (pie del modal)
+   ============================================ */
+
+.preview-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-shrink: 0;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--bg-dark);
+    border-top: 1px solid var(--border-color);
+    border-radius: 0 0 var(--border-radius) var(--border-radius);
+}
+
+.preview-btn {
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.preview-btn:hover {
+    border-color: var(--gold);
+    box-shadow: 0 0 8px var(--gold-glow);
+}
+
+.preview-name {
+    flex: 0 1 180px;
+    min-width: 60px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.88rem;
+    color: var(--gold-light);
+    font-family: var(--font-title);
+}
+
+.preview-time {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    min-width: 34px;
+    text-align: center;
+}
+
+.preview-progress {
+    flex: 1;
+    min-width: 60px;
+    height: 5px;
+    background: var(--bg-light);
+    border-radius: 3px;
+    cursor: pointer;
+    position: relative;
+}
+
+.preview-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--magic-purple) 0%, var(--gold) 100%);
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.1s linear;
+}
+
+.preview-handle {
+    position: absolute;
+    top: 50%;
+    left: 0%;
+    transform: translate(-50%, -50%);
+    width: 12px;
+    height: 12px;
+    background: var(--gold);
+    border: 2px solid var(--bg-darkest);
+    border-radius: 50%;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 0.2s;
+    box-shadow: 0 0 8px var(--gold-glow);
+}
+.preview-progress:hover .preview-handle,
+.preview-progress.dragging .preview-handle { opacity: 1; }
+
+.preview-vol-icon { font-size: 0.8rem; flex-shrink: 0; }
+
+.preview-volume {
+    -webkit-appearance: none;
+    width: 70px;
+    height: 5px;
+    flex-shrink: 0;
+    background: var(--bg-light);
+    border-radius: 3px;
+    cursor: pointer;
+}
+.preview-volume::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    background: var(--gold);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 5px var(--gold-glow);
+}
+.preview-volume::-moz-range-thumb {
+    width: 12px; height: 12px;
+    background: var(--gold);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+}
+
+/* ============================================
+   AVISOS BREVES (toast)
+   ============================================ */
+
+.toast {
+    position: fixed;
+    right: var(--spacing-lg);
+    bottom: var(--spacing-lg);
+    z-index: 1200;
+    max-width: 320px;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: linear-gradient(180deg, var(--bg-light) 0%, var(--bg-medium) 100%);
+    border: 1px solid var(--gold-dark);
+    border-radius: var(--border-radius);
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 12px var(--gold-glow);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+}
+.toast.visible { opacity: 1; transform: translateY(0); }
+
+/* ============================================
    BOTONES COMPARTIDOS
    ============================================ */
 
@@ -1115,6 +1271,8 @@ body {
 .tree-file.playing { background: rgba(201,162,39,0.2); border-left: 3px solid var(--gold); }
 .tree-file.in-playlist { background: rgba(74,124,89,0.12); }
 .tree-file.in-playlist .tree-file-name { color: #7cb895; }
+.tree-file.previewing { background: rgba(107,76,154,0.25); box-shadow: inset 3px 0 0 var(--magic-purple); }
+.tree-file.previewing .tree-file-name { color: var(--gold-light); font-weight: 600; }
 
 .tree-file-icon { font-size: 0.85rem; flex-shrink: 0; }
 .tree-file-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.88rem; }
@@ -1123,6 +1281,17 @@ body {
 .tree-actions { display: flex; gap: 3px; margin-left: auto; opacity: 0; transition: opacity 0.15s; }
 .tree-folder-header:hover .tree-actions,
 .tree-file:hover .tree-actions { opacity: 1; }
+
+/* El botón de preescucha siempre visible: si no, no se ve cuál está sonando */
+.tree-file .btn-preview { opacity: 1; }
+.tree-file .tree-actions { opacity: 1; }
+.tree-file .tree-actions .btn-add-track,
+.tree-file .tree-actions .btn-remove-track,
+.tree-file .tree-actions .btn-delete-file { opacity: 0; transition: opacity 0.15s; }
+.tree-file:hover .tree-actions .btn-add-track,
+.tree-file:hover .tree-actions .btn-remove-track,
+.tree-file:hover .tree-actions .btn-delete-file { opacity: 1; }
+.tree-file.previewing .btn-preview { border-color: var(--magic-purple); background: rgba(107,76,154,0.4); }
 
 .btn-tree-action {
     background: var(--bg-medium);

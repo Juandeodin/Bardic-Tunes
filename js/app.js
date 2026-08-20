@@ -15,7 +15,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '⚔️',
         title: 'Tus Partidas',
-        text: 'Cada partida guarda su propia biblioteca de canciones. Pulsa el botón <strong>＋</strong> para crear una nueva y escribe su nombre. Cambia de una a otra con un clic.',
+        text: 'Cada partida guarda su propia biblioteca de canciones. Pulsa el botón <strong>＋</strong> para crear una nueva y escribe su nombre. Cambia de una a otra con un clic.<br><span class="tutorial-hint">Arrastra canciones de la biblioteca hasta otra partida para copiarlas ahí (con <strong>Shift</strong>, las mueve).</span>',
         target: '.campaigns-sidebar',
         placement: 'right'
     },
@@ -130,6 +130,16 @@ document.addEventListener('DOMContentLoaded', () => {
         modalFilesInput: document.getElementById('modal-files-input'),
         modalHint:       document.getElementById('modal-hint'),
         modalFileTree:   document.getElementById('modal-file-tree'),
+        previewBar:      document.getElementById('preview-bar'),
+        previewPlay:     document.getElementById('preview-play'),
+        previewName:     document.getElementById('preview-name'),
+        previewTime:     document.getElementById('preview-time'),
+        previewProgress: document.getElementById('preview-progress'),
+        previewFill:     document.getElementById('preview-fill'),
+        previewHandle:   document.getElementById('preview-handle'),
+        previewDuration: document.getElementById('preview-duration'),
+        previewVolume:   document.getElementById('preview-volume'),
+        previewClose:    document.getElementById('preview-close'),
     };
 
     // Etiqueta de la carpeta virtual donde vive la música subida por el usuario.
@@ -247,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
-        // Reordenar partidas arrastrando
+        // Reordenar partidas arrastrando · y recibir canciones de la biblioteca
         let draggedId = null;
         el.campaignsList.querySelectorAll('.campaign-item').forEach(item => {
             item.addEventListener('dragstart', (e) => {
@@ -258,12 +268,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
             item.addEventListener('dragend', () => {
                 item.classList.remove('dragging');
-                el.campaignsList.querySelectorAll('.campaign-item').forEach(i =>
-                    i.classList.remove('drag-over-top', 'drag-over-bottom'));
+                clearCampaignDropMarks();
                 draggedId = null;
             });
 
             item.addEventListener('dragover', (e) => {
+                // Canciones arrastradas desde la biblioteca: la partida es zona de drop
+                if (isTrackDrag(e)) {
+                    const active = campaignMgr.getActiveCampaign();
+                    if (!active || item.dataset.id === active.id) return; // no se suelta sobre sí misma
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = e.shiftKey ? 'move' : 'copy';
+                    item.classList.add('drop-target');
+                    item.classList.toggle('drop-move', e.shiftKey);
+                    return;
+                }
+
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 if (item.dataset.id === draggedId) return;
@@ -274,10 +294,19 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             item.addEventListener('dragleave', () => {
-                item.classList.remove('drag-over-top', 'drag-over-bottom');
+                item.classList.remove('drag-over-top', 'drag-over-bottom', 'drop-target', 'drop-move');
             });
 
             item.addEventListener('drop', (e) => {
+                // Canciones soltadas sobre otra partida: copiar (o mover con Shift)
+                if (isTrackDrag(e)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearCampaignDropMarks();
+                    dropTracksOnCampaign(item.dataset.id, e);
+                    return;
+                }
+
                 e.preventDefault();
                 if (!draggedId || item.dataset.id === draggedId) return;
                 const rect = item.getBoundingClientRect();
@@ -292,6 +321,62 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderCampaignsSidebar();
             });
         });
+    }
+
+    // ¿Lo que se está arrastrando son canciones de la biblioteca?
+    function isTrackDrag(e) {
+        return e.dataTransfer.types.includes('application/bardic-tracks');
+    }
+
+    // Quita los resaltes de drop de todas las partidas de la barra lateral
+    function clearCampaignDropMarks() {
+        el.campaignsList.querySelectorAll('.campaign-item').forEach(function(i) {
+            i.classList.remove('drag-over-top', 'drag-over-bottom', 'drop-target', 'drop-move');
+        });
+    }
+
+    // Pasa las canciones arrastradas a otra partida: copia, o mueve si se suelta con Shift
+    function dropTracksOnCampaign(targetId, e) {
+        var source = campaignMgr.getActiveCampaign();
+        var target = campaignMgr.getCampaignById(targetId);
+        if (!source || !target || targetId === source.id) return;
+
+        var paths;
+        try {
+            paths = JSON.parse(e.dataTransfer.getData('application/bardic-tracks'));
+        } catch (err) {
+            paths = null;
+        }
+        if (!Array.isArray(paths) || paths.length === 0) {
+            var single = e.dataTransfer.getData('application/bardic-track');
+            paths = single ? [single] : [];
+        }
+        if (paths.length === 0) return;
+
+        var move  = e.shiftKey;
+        var added = campaignMgr.transferTracks(source.id, targetId, paths, move);
+
+        if (move) {
+            paths.forEach(function(p) { selectedPaths.delete(p); });
+            lastClickedPath = null;
+        }
+
+        renderCampaignsSidebar();
+        renderLibrary();
+        // El ✅/➕ del explorador depende de la partida activa: al mover cambia
+        if (fileExplorer) fileExplorer.render();
+
+        var verbo = move ? 'movida' : 'copiada';
+        var msg;
+        if (added === 0) {
+            msg = move
+                ? 'Ya estaban en «' + target.name + '» (quitadas de esta partida)'
+                : 'Ya estaban en «' + target.name + '»';
+        } else {
+            msg = added + ' canción' + (added !== 1 ? 'es ' + verbo + 's' : ' ' + verbo) +
+                ' a «' + target.name + '»';
+        }
+        showToast(msg);
     }
 
     function switchCampaign(id) {
@@ -509,9 +594,18 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.querySelectorAll('.song-row').forEach(function(row) {
             row.addEventListener('dragstart', function(e) {
                 draggedPath = row.dataset.path;
+                // Si la fila forma parte de una selección múltiple, viajan todas
+                // (en el orden de la biblioteca, no en el orden en que se marcaron)
+                var paths = (selectedPaths.size > 1 && selectedPaths.has(row.dataset.path))
+                    ? campaign.tracks.filter(function(t) { return selectedPaths.has(t.path); })
+                                     .map(function(t) { return t.path; })
+                    : [row.dataset.path];
+
                 e.dataTransfer.setData('application/bardic-track', row.dataset.path);
-                // 'move' si reordenamos dentro de la biblioteca; la cola lo trata como copia igualmente
-                e.dataTransfer.effectAllowed = canReorder ? 'copyMove' : 'copy';
+                e.dataTransfer.setData('application/bardic-tracks', JSON.stringify(paths));
+                // 'move' para reordenar en la biblioteca y para pasar a otra partida con Shift;
+                // la cola lo trata como copia igualmente
+                e.dataTransfer.effectAllowed = 'copyMove';
                 row.classList.add('dragging-row');
             });
             row.addEventListener('dragend', function() {
@@ -519,6 +613,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 tbody.querySelectorAll('.song-row').forEach(function(r) {
                     r.classList.remove('drag-over-top', 'drag-over-bottom');
                 });
+                // Por si se soltó fuera de una partida y quedó el resalte pegado
+                clearCampaignDropMarks();
                 draggedPath = null;
             });
 
@@ -1137,6 +1233,12 @@ document.addEventListener('DOMContentLoaded', () => {
             deleteImportedTrack(track);
         };
 
+        // Preescucha: botón ▶️ de cada fila y doble clic sobre la canción
+        fileExplorer.onPreviewTrack = startPreview;
+        fileExplorer.onFileSelect = function(file, playNow) {
+            if (playNow) startPreview(file);
+        };
+
         configManager.onFolderLoaded = function(folderName, files) {
             fileExplorer.addFilesFromConfig(files, folderName);
         };
@@ -1221,6 +1323,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!confirm('¿Borrar «' + (track.displayName || track.name) + '» de tu música importada? '
             + 'Se quitará también de las partidas que la usen.')) return;
 
+        // Si es la que está sonando en la preescucha, pararla antes de borrarla
+        if (previewPath === track.path) stopPreview();
+
         fetch('/api/upload?file=' + encodeURIComponent(track.fileName || ''), {
             method:  'DELETE',
             headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
@@ -1240,6 +1345,170 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(function(e) { console.error('No se pudo borrar la canción importada:', e); });
     }
 
+    // ============================================
+    // PREESCUCHA (MODAL)
+    // ============================================
+    // Audio propio, independiente del reproductor principal: no se usa AudioPlayer
+    // porque esa clase comparte las claves de localStorage (volumen/mute/loop) y
+    // escribe objectUrl dentro del track, lo que pisaría al player de la partida.
+
+    var previewAudio     = new Audio();
+    var previewPath      = null;   // path del fichero en preescucha
+    var previewObjectUrl = null;   // objectURL propio, a revocar al cambiar o parar
+    var resumeMainAfter  = false;  // ¿el reproductor principal sonaba al empezar?
+    var isDraggingPreview = false; // ¿se está arrastrando la barra de progreso?
+
+    // Volumen propio para no pisar el del reproductor principal
+    var savedPreviewVol = localStorage.getItem('bardicTunes_previewVolume');
+    previewAudio.volume = savedPreviewVol !== null ? parseFloat(savedPreviewVol) : player.getVolume();
+    el.previewVolume.value = previewAudio.volume * 100;
+
+    // Resuelve el origen del audio igual que AudioPlayer.loadTrack()
+    function previewSrc(file) {
+        if (file.file instanceof File) {
+            previewObjectUrl = URL.createObjectURL(file.file);
+            return previewObjectUrl;
+        }
+        return file.src || file.path || null;
+    }
+
+    function revokePreviewUrl() {
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+    }
+
+    function startPreview(file) {
+        if (!file) return;
+
+        // Ya es la que suena: alternar play/pausa
+        if (previewPath === file.path) {
+            if (previewAudio.paused) previewAudio.play().catch(function(e) {
+                console.error('Error en la preescucha:', e);
+            });
+            else previewAudio.pause();
+            return;
+        }
+
+        revokePreviewUrl();
+        var src = previewSrc(file);
+        if (!src) {
+            console.error('No se puede preescuchar el archivo:', file);
+            return;
+        }
+
+        // Pausar el reproductor principal para no oír dos canciones a la vez
+        if (player.isPlaying) {
+            player.pause();
+            resumeMainAfter = true;
+        }
+
+        previewPath = file.path;
+        previewAudio.src = src;
+        previewAudio.load();
+        previewAudio.play().catch(function(e) { console.error('Error en la preescucha:', e); });
+
+        el.previewName.textContent     = file.displayName || file.name;
+        el.previewName.title           = file.folder || '';
+        el.previewTime.textContent     = '0:00';
+        el.previewDuration.textContent = '0:00';
+        el.previewFill.style.width     = '0%';
+        el.previewHandle.style.left    = '0%';
+        el.previewBar.classList.remove('hidden');
+
+        if (fileExplorer) fileExplorer.setPreviewing(file.path);
+    }
+
+    function stopPreview() {
+        if (!previewPath) return;
+        previewPath = null;           // antes de vaciar el src: silencia el handler de error
+        previewAudio.pause();
+        previewAudio.removeAttribute('src');
+        previewAudio.load();          // corta la descarga en curso
+        revokePreviewUrl();
+
+        el.previewBar.classList.add('hidden');
+        if (fileExplorer) fileExplorer.setPreviewing(null);
+
+        // Devolver el mando al reproductor principal si estaba sonando
+        if (resumeMainAfter) {
+            resumeMainAfter = false;
+            player.play();
+        }
+    }
+
+    previewAudio.addEventListener('loadedmetadata', function() {
+        el.previewDuration.textContent = AudioPlayer.formatTime(previewAudio.duration);
+    });
+
+    previewAudio.addEventListener('timeupdate', function() {
+        if (isDraggingPreview) return;
+        var pct = (previewAudio.currentTime / previewAudio.duration) * 100 || 0;
+        el.previewTime.textContent  = AudioPlayer.formatTime(previewAudio.currentTime);
+        el.previewFill.style.width  = pct + '%';
+        el.previewHandle.style.left = pct + '%';
+    });
+
+    previewAudio.addEventListener('ended', stopPreview);
+
+    previewAudio.addEventListener('play', function() {
+        el.previewPlay.textContent = '⏸️';
+        if (fileExplorer) fileExplorer.setPreviewPlaying(true);
+    });
+
+    previewAudio.addEventListener('pause', function() {
+        el.previewPlay.textContent = '▶️';
+        if (fileExplorer) fileExplorer.setPreviewPlaying(false);
+    });
+
+    previewAudio.addEventListener('error', function() {
+        // Ignorar el error que provoca vaciar el src al parar la preescucha
+        if (!previewPath) return;
+        console.error('Error al preescuchar:', previewPath);
+    });
+
+    el.previewPlay.addEventListener('click', function() {
+        if (!previewPath) return;
+        if (previewAudio.paused) previewAudio.play().catch(function(e) {
+            console.error('Error en la preescucha:', e);
+        });
+        else previewAudio.pause();
+    });
+
+    el.previewClose.addEventListener('click', stopPreview);
+
+    el.previewVolume.addEventListener('input', function(e) {
+        var vol = e.target.value / 100;
+        previewAudio.volume = vol;
+        localStorage.setItem('bardicTunes_previewVolume', vol.toString());
+    });
+
+    // Barra de progreso de la preescucha (mismo patrón que la del reproductor)
+    function seekPreviewFromEvent(e) {
+        if (isNaN(previewAudio.duration)) return;
+        var rect = el.previewProgress.getBoundingClientRect();
+        var pct  = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        previewAudio.currentTime    = pct * previewAudio.duration;
+        el.previewTime.textContent  = AudioPlayer.formatTime(previewAudio.currentTime);
+        el.previewFill.style.width  = (pct * 100) + '%';
+        el.previewHandle.style.left = (pct * 100) + '%';
+    }
+
+    el.previewProgress.addEventListener('mousedown', function(e) {
+        if (!previewPath) return;
+        isDraggingPreview = true;
+        el.previewProgress.classList.add('dragging');
+        seekPreviewFromEvent(e);
+    });
+    document.addEventListener('mousemove', function(e) { if (isDraggingPreview) seekPreviewFromEvent(e); });
+    document.addEventListener('mouseup', function() {
+        if (isDraggingPreview) {
+            isDraggingPreview = false;
+            el.previewProgress.classList.remove('dragging');
+        }
+    });
+
     function openModal() {
         if (!campaignMgr.getActiveCampaign()) return;
         el.modal.classList.remove('hidden');
@@ -1248,6 +1517,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeModal() {
+        stopPreview();   // cubre el botón ✕, el clic fuera y la tecla Escape
         el.modal.classList.add('hidden');
         document.body.style.overflow = '';
     }
@@ -1410,6 +1680,42 @@ document.addEventListener('DOMContentLoaded', () => {
         var editable = e.target.contentEditable === 'true';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || editable) return;
 
+        // Con la preescucha sonando, los atajos la controlan a ella: si no, el
+        // Espacio reanudaría el reproductor principal encima de la preescucha.
+        if (previewPath) {
+            switch (e.code) {
+                case 'Space':
+                    e.preventDefault();
+                    el.previewPlay.click();
+                    return;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    previewAudio.currentTime = Math.max(0, previewAudio.currentTime - 5);
+                    return;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    if (!isNaN(previewAudio.duration)) {
+                        previewAudio.currentTime = Math.min(previewAudio.duration, previewAudio.currentTime + 5);
+                    }
+                    return;
+                case 'ArrowUp':
+                case 'ArrowDown': {
+                    e.preventDefault();
+                    var step = e.code === 'ArrowUp' ? 0.1 : -0.1;
+                    var pv   = Math.max(0, Math.min(1, previewAudio.volume + step));
+                    previewAudio.volume    = pv;
+                    el.previewVolume.value = pv * 100;
+                    localStorage.setItem('bardicTunes_previewVolume', pv.toString());
+                    return;
+                }
+                case 'KeyN':
+                case 'KeyP':
+                    // Cambiar de pista arrancaría el reproductor principal encima
+                    e.preventDefault();
+                    return;
+            }
+        }
+
         switch (e.code) {
             case 'Space':
                 e.preventDefault();
@@ -1454,6 +1760,21 @@ document.addEventListener('DOMContentLoaded', () => {
         var d = document.createElement('div');
         d.textContent = text;
         return d.innerHTML;
+    }
+
+    // Aviso breve en la esquina inferior derecha, se desvanece solo
+    function showToast(text) {
+        var toast = document.createElement('div');
+        toast.className   = 'toast';
+        toast.textContent = text;   // textContent: no hace falta escapar
+        document.body.appendChild(toast);
+        // Forzar reflow para que la transición de entrada se dispare
+        void toast.offsetWidth;
+        toast.classList.add('visible');
+        setTimeout(function() {
+            toast.classList.remove('visible');
+            setTimeout(function() { toast.remove(); }, 300);
+        }, 2500);
     }
 
     // ============================================

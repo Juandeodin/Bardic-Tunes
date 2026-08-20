@@ -188,6 +188,54 @@ class CampaignManager {
         this.save();
     }
 
+    /**
+     * Copia (o mueve) canciones de una partida a otra.
+     * Conserva la descripción, pero NO los tags: los ids de tag son propios de cada partida.
+     * @param {string} fromCampaignId - partida de origen
+     * @param {string} toCampaignId   - partida de destino
+     * @param {Array}  paths          - paths de las canciones a pasar
+     * @param {boolean} move          - si true, se quitan de la partida de origen
+     * @returns {number} canciones realmente añadidas al destino (las repetidas no cuentan)
+     */
+    transferTracks(fromCampaignId, toCampaignId, paths, move) {
+        if (fromCampaignId === toCampaignId) return 0;
+        const from = this.getCampaignById(fromCampaignId);
+        const to   = this.getCampaignById(toCampaignId);
+        if (!from || !to || !paths || paths.length === 0) return 0;
+
+        let added   = 0;
+        let changed = false;
+        for (const path of paths) {
+            const track = from.tracks.find(t => t.path === path);
+            if (!track) continue;
+
+            // Si ya está en el destino no se duplica, pero con `move` igualmente sale del origen
+            if (!to.tracks.some(t => t.path === path)) {
+                to.tracks.push({
+                    path:        track.path,
+                    name:        track.name,
+                    displayName: track.displayName || track.name,
+                    folder:      track.folder || '',
+                    description: track.description || '',
+                    src:         track.src || null,
+                    extension:   track.extension || '',
+                    tags:        []   // los tags son de cada partida: no viajan
+                });
+                added++;
+                changed = true;
+            }
+
+            if (move) {
+                const idx = from.tracks.findIndex(t => t.path === path);
+                if (idx !== -1) { from.tracks.splice(idx, 1); changed = true; }
+            }
+        }
+
+        // Un solo guardado al final: save() manda el blob entero de partidas
+        if (changed) this.save();
+        return added;
+    }
+
     removeTrack(campaignId, path) {
         const campaign = this.getCampaignById(campaignId);
         if (!campaign) return;

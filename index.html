@@ -199,6 +199,21 @@
                 </div>
                 <div id="modal-file-tree" class="file-tree modal-file-tree"></div>
             </div>
+
+            <!-- Barra de preescucha: suena aparte del reproductor principal -->
+            <div id="preview-bar" class="preview-bar hidden">
+                <button id="preview-play" class="preview-btn" title="Reproducir/Pausar preescucha">▶️</button>
+                <span id="preview-name" class="preview-name"></span>
+                <span id="preview-time" class="preview-time">0:00</span>
+                <div id="preview-progress" class="preview-progress" title="Saltar dentro de la canción">
+                    <div id="preview-fill" class="preview-fill"></div>
+                    <div id="preview-handle" class="preview-handle"></div>
+                </div>
+                <span id="preview-duration" class="preview-time">0:00</span>
+                <span class="preview-vol-icon">🔊</span>
+                <input type="range" id="preview-volume" class="preview-volume" min="0" max="100" value="80" title="Volumen de la preescucha">
+                <button id="preview-close" class="preview-btn" title="Parar preescucha">✕</button>
+            </div>
         </div>
     </div>
 

@@ -17,9 +17,11 @@ class FileExplorer {
         this.onAddFolder = null;     // callback(folderPath, files[])
         this.onRemoveFolder = null;  // callback(folderPath, files[])
         this.onDeleteFile = null;    // callback(track) — borrar del servidor (importadas)
-        
+        this.onPreviewTrack = null;  // callback(track) — preescuchar en el modal
+
         // Estado
         this.selectedFile = null;
+        this.previewingPath = null;  // path de la canción en preescucha (para el icono ▶️/⏸️)
         this.expandedFolders = new Set();
         
         // Función para verificar si track está en playlist (se setea desde app.js)
@@ -236,9 +238,11 @@ class FileExplorer {
                 const isInPlaylist = this.checkInPlaylist && this.checkInPlaylist(file.path);
                 const playingClass = isPlaying ? 'playing' : '';
                 const inPlaylistClass = isInPlaylist ? 'in-playlist' : '';
-                
+                const isPreviewing = this.previewingPath === file.path;
+                const previewingClass = isPreviewing ? 'previewing' : '';
+
                 html += `
-                    <div class="tree-item tree-file ${playingClass} ${inPlaylistClass}" 
+                    <div class="tree-item tree-file ${playingClass} ${inPlaylistClass} ${previewingClass}"
                          data-file-path="${this._escapeHtml(file.path)}"
                          data-file-id="${fileId}">
                         <span class="tree-file-icon">${isInPlaylist ? '✅' : '🎵'}</span>
@@ -246,6 +250,9 @@ class FileExplorer {
                             ${this._escapeHtml(file.displayName)}
                         </span>
                         <div class="tree-actions">
+                            <button class="btn-tree-action btn-preview"
+                                    data-file-path="${this._escapeHtml(file.path)}"
+                                    title="Preescuchar">${isPreviewing ? '⏸️' : '▶️'}</button>
                             <button class="btn-tree-action btn-add-track ${isInPlaylist ? 'hidden' : ''}"
                                     data-file-path="${this._escapeHtml(file.path)}"
                                     title="Añadir a playlist">➕</button>
@@ -363,6 +370,18 @@ class FileExplorer {
             });
         });
         
+        // Botones de preescucha
+        this.container.querySelectorAll('.btn-preview').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const filePath = btn.dataset.filePath;
+                const file = this.files.find(f => f.path === filePath);
+                if (file && this.onPreviewTrack) {
+                    this.onPreviewTrack(file);
+                }
+            });
+        });
+
         // Botones de añadir track
         this.container.querySelectorAll('.btn-add-track').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -486,8 +505,43 @@ class FileExplorer {
     }
     
     /**
+     * Marca qué canción está en preescucha, sin re-renderizar el árbol.
+     * @param {string|null} filePath - null para quitar la marca
+     */
+    setPreviewing(filePath) {
+        // Limpiar la marca anterior
+        const prev = this.container.querySelector('.tree-file.previewing');
+        if (prev) {
+            prev.classList.remove('previewing');
+            const prevBtn = prev.querySelector('.btn-preview');
+            if (prevBtn) prevBtn.textContent = '▶️';
+        }
+
+        this.previewingPath = filePath || null;
+
+        if (filePath) {
+            const item = this.container.querySelector(`[data-file-path="${CSS.escape(filePath)}"]`);
+            if (item) {
+                item.classList.add('previewing');
+                this._expandParentFolders(item);
+            }
+        }
+    }
+
+    /**
+     * Actualiza el icono ▶️/⏸️ de la fila en preescucha.
+     * @param {boolean} isPlaying
+     */
+    setPreviewPlaying(isPlaying) {
+        if (!this.previewingPath) return;
+        const item = this.container.querySelector(`[data-file-path="${CSS.escape(this.previewingPath)}"]`);
+        const btn  = item ? item.querySelector('.btn-preview') : null;
+        if (btn) btn.textContent = isPlaying ? '⏸️' : '▶️';
+    }
+
+    /**
      * Expande las carpetas padre de un elemento
-     * @param {Element} element 
+     * @param {Element} element
      */
     _expandParentFolders(element) {
         let parent = element.parentElement;

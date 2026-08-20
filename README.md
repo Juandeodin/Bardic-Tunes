@@ -16,6 +16,8 @@
 - 🎚️ **Control de volumen**: Slider de volumen con botón de mute
 - 🔁 **Modo loop**: Repite tu canción favorita indefinidamente
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
+- ⚔️ **Pasar canciones entre partidas**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra partida de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
+- 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)
 - ⚙️ **Persistencia**: Guarda tus preferencias (volumen, modo, etc.) automáticamente
 - ⌨️ **Atajos de teclado**: Control rápido sin usar el ratón
 - 🎨 **Tema fantasía oscura**: Interfaz inmersiva inspirada en ambientes medievales
