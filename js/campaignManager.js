@@ -7,6 +7,8 @@ class CampaignManager {
         this.campaigns        = [];
         this.activeCampaignId = null;
         this.tutorialSeen     = false;  // ¿este usuario ya completó el tutorial?
+        this.soundEffects     = [];     // soundboard del usuario, común a todas las partidas
+        this.soundFolders     = [];     // carpetas del soundboard: [{ id, name, parentId }]
         this.token            = null;
         // load() se llama explícitamente desde app.js tras el login
     }
@@ -29,6 +31,8 @@ class CampaignManager {
             this.campaigns        = data.campaigns || [];
             this.activeCampaignId = data.activeCampaignId || null;
             this.tutorialSeen     = !!data.tutorialSeen;
+            this.soundEffects     = Array.isArray(data.soundEffects) ? data.soundEffects : [];
+            this.soundFolders     = Array.isArray(data.soundFolders) ? data.soundFolders : [];
             // Validar que la campaña activa existe
             if (this.activeCampaignId && !this.getCampaignById(this.activeCampaignId)) {
                 this.activeCampaignId = this.campaigns.length > 0 ? this.campaigns[0].id : null;
@@ -50,7 +54,9 @@ class CampaignManager {
             body: JSON.stringify({
                 campaigns:        this.campaigns,
                 activeCampaignId: this.activeCampaignId,
-                tutorialSeen:     this.tutorialSeen
+                tutorialSeen:     this.tutorialSeen,
+                soundEffects:     this.soundEffects,
+                soundFolders:     this.soundFolders
             })
         }).catch(e => console.error('Error guardando partidas:', e));
     }
@@ -313,6 +319,150 @@ class CampaignManager {
         if (!track) return;
         if (!track.tags) track.tags = [];
         if (!track.tags.includes(tagId)) { track.tags.push(tagId); this.save(); }
+    }
+
+    // ============================================
+    // EFECTOS DE SONIDO (comunes a todas las partidas)
+    // ============================================
+
+    getSoundEffects() {
+        return this.soundEffects;
+    }
+
+    getSoundEffectById(id) {
+        return this.soundEffects.find(s => s.id === id) || null;
+    }
+
+    /**
+     * Añade efectos ya subidos al servidor.
+     * @param {Array} files - [{ name, fileName, src }] tal como los devuelve /api/upload?type=sfx
+     * @param {string|null} folderId - carpeta del soundboard donde se colocan
+     */
+    addSoundEffects(files, folderId = null) {
+        if (!files || files.length === 0) return;
+        // La carpeta pudo eliminarse mientras se subían los ficheros
+        if (!this.getSoundFolderById(folderId)) folderId = null;
+        for (const file of files) {
+            this.soundEffects.push({
+                id:       this._generateId(),
+                name:     file.name,
+                icon:     '🔔',
+                src:      file.src,
+                fileName: file.fileName,
+                volume:   1,
+                loop:     false,
+                folderId: folderId
+            });
+        }
+        this.save();
+    }
+
+    /** Aplica cambios parciales ({ name, icon, volume, loop, folderId }) y guarda solo si algo cambió */
+    updateSoundEffect(id, changes) {
+        const effect = this.getSoundEffectById(id);
+        if (!effect) return;
+        if (Object.keys(changes).every(k => effect[k] === changes[k])) return;
+        Object.assign(effect, changes);
+        this.save();
+    }
+
+    removeSoundEffect(id) {
+        const index = this.soundEffects.findIndex(s => s.id === id);
+        if (index === -1) return;
+        this.soundEffects.splice(index, 1);
+        this.save();
+    }
+
+    reorderSoundEffect(id, toIndex) {
+        const fromIndex = this.soundEffects.findIndex(s => s.id === id);
+        if (fromIndex === -1) return;
+        toIndex = Math.max(0, Math.min(toIndex, this.soundEffects.length - 1));
+        if (fromIndex === toIndex) return;
+        const [effect] = this.soundEffects.splice(fromIndex, 1);
+        this.soundEffects.splice(toIndex, 0, effect);
+        this.save();
+    }
+
+    // ---------- Carpetas de efectos ----------
+
+    getSoundFolderById(id) {
+        return this.soundFolders.find(f => f.id === id) || null;
+    }
+
+    /** Subcarpetas directas de una carpeta (null = nivel superior), por orden alfabético */
+    getSoundSubfolders(parentId) {
+        return this.soundFolders
+            .filter(f => (f.parentId || null) === (parentId || null))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+    }
+
+    /** Carpetas desde la superior hasta la indicada, incluida ella */
+    getSoundFolderPath(id) {
+        const path = [];
+        for (let f = this.getSoundFolderById(id); f; f = this.getSoundFolderById(f.parentId)) path.unshift(f);
+        return path;
+    }
+
+    /** Ids de una carpeta y de todo lo que cuelga de ella */
+    getSoundFolderTreeIds(id) {
+        const ids = new Set([id]);
+        this.getSoundSubfolders(id).forEach(f => this.getSoundFolderTreeIds(f.id).forEach(x => ids.add(x)));
+        return ids;
+    }
+
+    // El nombre es único solo entre hermanas, como en un sistema de ficheros
+    _findSubfolder(parentId, name) {
+        const key = name.trim().toLowerCase();
+        return this.getSoundSubfolders(parentId).find(f => f.name.toLowerCase() === key) || null;
+    }
+
+    _pushSoundFolder(name, parentId) {
+        const folder = { id: this._generateId(), name: name.trim(), parentId: parentId || null };
+        this.soundFolders.push(folder);
+        return folder;
+    }
+
+    /** Crea una carpeta. Devuelve null si el nombre está vacío o ya existe en ese nivel. */
+    createSoundFolder(name, parentId = null) {
+        if (!name.trim() || this._findSubfolder(parentId, name)) return null;
+        const folder = this._pushSoundFolder(name, parentId);
+        this.save();
+        return folder;
+    }
+
+    /**
+     * Añade efectos a una ruta de carpetas, creando las que falten (un solo guardado).
+     * @param {Array} files
+     * @param {string[]} names - p. ej. ['Sonidos', 'Clima', 'Lluvia']
+     */
+    addSoundEffectsToPath(files, names) {
+        if (!files || files.length === 0) return;
+        let parentId = null;
+        for (const name of names) {
+            parentId = (this._findSubfolder(parentId, name) || this._pushSoundFolder(name, parentId)).id;
+        }
+        this.addSoundEffects(files, parentId);
+    }
+
+    /** Devuelve false si el nombre está vacío o lo usa otra carpeta del mismo nivel */
+    renameSoundFolder(id, name) {
+        const folder = this.getSoundFolderById(id);
+        if (!folder || !name.trim()) return false;
+        const other = this._findSubfolder(folder.parentId, name);
+        if (other && other !== folder) return false;
+        folder.name = name.trim();
+        this.save();
+        return true;
+    }
+
+    /** Elimina la carpeta y sus subcarpetas; los efectos se conservan y pasan a la carpeta superior */
+    removeSoundFolder(id) {
+        const folder = this.getSoundFolderById(id);
+        if (!folder) return;
+        const ids = this.getSoundFolderTreeIds(id);
+        this.soundFolders = this.soundFolders.filter(f => !ids.has(f.id));
+        this.soundEffects.forEach(s => { if (ids.has(s.folderId)) s.folderId = folder.parentId || null; });
+        this.save();
     }
 
     // ============================================

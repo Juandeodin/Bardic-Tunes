@@ -24,6 +24,7 @@ Docker: image `ghcr.io/juandeodin/bardic-tunes`, deployed via `docker-compose.ym
 Express app on port 3000. Responsibilities:
 - **Auth**: `POST /api/auth/register`, `POST /api/auth/login` — bcrypt hashes + JWT (7-day expiry). `JWT_SECRET` from env, else a random per-boot secret (tokens then die on restart).
 - **Per-user data**: `GET`/`PUT /api/campaigns` — gated by `verifyToken()` (Bearer header). Each user's campaigns are stored as a single JSON file at `data/campaigns/<userId>.json`; users live in `data/users.json`. There is no database.
+- **Uploads**: `POST`/`DELETE /api/upload` store a user's music in `data/uploads/<user>/`; with `?type=sfx` they target the `efectos/` subfolder (soundboard) and never overwrite an existing file. Served at `/user-music`.
 - **Music scanning**: `GET /api/files?folder=...` scans a folder recursively for supported audio formats; `GET /api/server-config` exposes the `MUSIC_FOLDERS` env var to the client; `GET /api/music-tree` walks `music/`.
 - **Static serving**: `express.static('.')` serves the whole project root. `/data` is explicitly 403'd **before** the static middleware to keep user files private. Absolute configured folders are served via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` when `/api/files` scans an absolute path).
 - Supported audio extensions are defined in `SUPPORTED_FORMATS` in `server.js` (mirror the list in `config.js` / `configManager.js` if you change it).
@@ -31,11 +32,12 @@ Express app on port 3000. Responsibilities:
 ### Frontend (`js/`, plain `<script>` globals — each class is attached to `window`)
 `app.js` is the controller wired up on `DOMContentLoaded`; it instantiates all managers and connects them via **callback properties** (e.g. `player.onTrackEnd`, `playlist.onTrackChange`, `fileExplorer.onAddTrack`). There is no event bus — data flows through these assigned callbacks, and the managers never reference each other directly.
 
-The five collaborating classes:
+The main collaborating classes:
 - **`UserManager`** (`userManager.js`) — login/register against the API, stores `bardic-token` + `bardic-username` in localStorage.
 - **`CampaignManager`** (`campaignManager.js`) — the source of truth for persisted data: campaigns, their tracks, descriptions, and tags. Loads/saves via the `/api/campaigns` endpoints (`save()` is fire-and-forget). **Stores only serializable track metadata, never the browser `File` object.**
 - **`Playlist`** (`playlist.js`) — the *temporary* in-memory playback queue (modes: `manual` / `sequential` / `shuffle`). Not persisted; dedupes by `track.path`.
 - **`AudioPlayer`** (`player.js`) — HTML5 Audio wrapper. `loadTrack()` resolves the source in priority order: `track.file` (local `File` → object URL) → `track.src` (server URL) → `track.path`.
+- **`Soundboard`** (`soundboard.js`) — sound-effects engine: one independent `Audio` per trigger, layered over the music. Audio only; effect data lives in `CampaignManager.soundEffects` and the UI in `app.js` (it replaces the library in the central area while open).
 - **`FileExplorer`** (`fileExplorer.js`) — the import modal's folder tree.
 - **`ConfigManager`** (`configManager.js`) — preloads music folders; priority is `MUSIC_FOLDERS` env (via `/api/server-config`) **over** the local `config.js`.
 
@@ -45,9 +47,11 @@ A track imported through `FileExplorer` carries a live `File` object. When `Camp
 ### Persisted data model
 Server-side `data/campaigns/<userId>.json`:
 ```
-{ activeCampaignId, campaigns: [ { id, name, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
+{ activeCampaignId, tutorialSeen, soundEffects: [ { id, name, icon, src, fileName, volume, loop, folderId } ], soundFolders: [ { id, name, parentId } ], campaigns: [ { id, name, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
 ```
-`localStorage` holds only the session token/username and playback prefs (`bardicTunes_volume`, `bardicTunes_playbackMode`, `bardicTunes_loop`). Campaign data is **not** in localStorage despite older docs — it moved server-side.
+`soundEffects` and `soundFolders` are per user (shared by all campaigns). Folders are a purely virtual tree: files stay flat in `efectos/`. `PUT /api/campaigns` whitelists top-level fields: add new ones in `server.js` too or they are silently dropped.
+
+`localStorage` holds only the session token/username and playback prefs (`bardicTunes_volume`, `bardicTunes_playbackMode`, `bardicTunes_loop`, `bardicTunes_sfxVolume`, `bardicTunes_sfxPanelOpen`, `bardicTunes_sfxFolder`). Campaign data is **not** in localStorage despite older docs — it moved server-side.
 
 ## Conventions
 - Vanilla JS only, ES6+ classes, no frameworks or dependencies on the frontend. Each class file ends with `window.ClassName = ClassName`.

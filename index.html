@@ -87,6 +87,11 @@
                                 <span class="btn-icon">📂</span>
                                 <span class="btn-text">Añadir Canciones</span>
                             </button>
+                            <button id="btn-sfx" class="btn-fantasy" title="Efectos de sonido (E)" aria-controls="sfx-panel" aria-expanded="false">
+                                <span class="btn-icon">💥</span>
+                                <span class="btn-text">Efectos</span>
+                                <span id="sfx-count" class="sfx-count hidden" title="Efectos sonando">0</span>
+                            </button>
                         </div>
                     </div>
                     <div class="library-stats" id="library-stats"></div>
@@ -102,6 +107,39 @@
                     </div>
                 </div>
             </main>
+
+            <!-- Efectos de sonido (soundboard): ocupa la zona central en lugar de la biblioteca -->
+            <section id="sfx-panel" class="sfx-panel hidden" aria-label="Efectos de sonido">
+                <div class="sfx-header">
+                    <h2 class="campaign-title">💥 Efectos</h2>
+                    <div class="sfx-header-actions">
+                        <div class="sfx-volume-row" title="Volumen general de los efectos">
+                            <span>🔊</span>
+                            <input type="range" id="sfx-volume" class="volume-slider" min="0" max="100" value="80" aria-label="Volumen general de los efectos">
+                        </div>
+                        <button id="sfx-stop-all" class="btn-fantasy" title="Detener todos los efectos" disabled>
+                            <span class="btn-icon">⏹</span>
+                            <span class="btn-text">Parar todo</span>
+                        </button>
+                        <button id="sfx-add" class="btn-fantasy" title="Subir efectos de sonido">
+                            <span class="btn-icon">＋</span>
+                            <span class="btn-text">Añadir efectos</span>
+                        </button>
+                        <button id="sfx-add-folder" class="btn-fantasy" title="Subir una carpeta del ordenador: se copia con sus subcarpetas">
+                            <span class="btn-icon">📂</span>
+                            <span class="btn-text">Subir carpeta</span>
+                        </button>
+                        <button id="sfx-close" class="btn-fantasy" title="Volver a las canciones (E)">
+                            <span class="btn-icon">🎵</span>
+                            <span class="btn-text">Canciones</span>
+                        </button>
+                    </div>
+                    <input type="file" id="sfx-files-input" multiple hidden accept="audio/*">
+                    <input type="file" id="sfx-folder-input" webkitdirectory multiple hidden>
+                </div>
+                <div id="sfx-folders" class="sfx-folders"></div>
+                <div id="sfx-grid" class="sfx-grid"></div>
+            </section>
 
         </div><!-- /.app-body -->
 
@@ -221,6 +259,7 @@
     <script src="config.js"></script>
     <script src="js/player.js"></script>
     <script src="js/playlist.js"></script>
+    <script src="js/soundboard.js"></script>
     <script src="js/fileExplorer.js"></script>
     <script src="js/configManager.js"></script>
     <script src="js/campaignManager.js"></script>

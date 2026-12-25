@@ -36,6 +36,9 @@ if (!fs.existsSync(UPLOADS_DIR))   fs.mkdirSync(UPLOADS_DIR,   { recursive: true
 // Etiqueta de la carpeta virtual que verá el usuario en Bardic Tunes
 const IMPORTED_FOLDER_LABEL = 'Mis canciones importadas';
 
+// Subcarpeta, dentro de las subidas de cada usuario, para los efectos del soundboard
+const SFX_SUBFOLDER = 'efectos';
+
 // ============================================
 // HELPERS: DATOS DE USUARIO
 // ============================================
@@ -121,6 +124,30 @@ function uploadedTrackMeta(folder, fileName) {
         isFromServer: true,
         isImported:  true
     };
+}
+
+/** Metadatos de un efecto de sonido subido (soundboard). */
+function uploadedSfxMeta(folder, fileName) {
+    return {
+        name:     cleanFileName(fileName) || fileName,
+        fileName: fileName,
+        src:      '/user-music/' + encodeURIComponent(folder) + '/' + SFX_SUBFOLDER + '/' + encodeURIComponent(fileName)
+    };
+}
+
+/**
+ * Crea un fichero nuevo sin pisar ninguno existente: si el nombre está ocupado
+ * prueba con "nombre (2).ext", "nombre (3).ext"...
+ * El flag 'wx' reserva el nombre de forma atómica.
+ */
+function openUniqueFile(dir, fileName) {
+    const ext  = path.extname(fileName);
+    const base = fileName.slice(0, fileName.length - ext.length);
+    for (let n = 1; ; n++) {
+        const name = n === 1 ? fileName : `${base} (${n})${ext}`;
+        try { return { name, fd: fs.openSync(path.join(dir, name), 'wx') }; }
+        catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
 }
 
 // Formatos de audio soportados
@@ -243,14 +270,18 @@ app.get('/api/campaigns', (req, res) => {
 app.put('/api/campaigns', (req, res) => {
     const payload = verifyToken(req);
     if (!payload) return res.status(401).json({ error: 'No autenticado' });
-    const { campaigns, activeCampaignId, tutorialSeen } = req.body || {};
+    const { campaigns, activeCampaignId, tutorialSeen, soundEffects, soundFolders } = req.body || {};
     if (!Array.isArray(campaigns))
         return res.status(400).json({ error: 'Datos inválidos' });
     const safeId = payload.userId.replace(/[^a-z0-9_\-]/gi, '');
+    const saved  = readCampaigns(safeId);
     writeCampaigns(safeId, {
         campaigns,
         activeCampaignId: activeCampaignId || null,
-        tutorialSeen: !!tutorialSeen
+        tutorialSeen: !!tutorialSeen,
+        // Una pestaña con el frontend antiguo no envía los efectos: no borrarlos
+        soundEffects: Array.isArray(soundEffects) ? soundEffects : (saved.soundEffects || []),
+        soundFolders: Array.isArray(soundFolders) ? soundFolders : (saved.soundFolders || [])
     });
     res.json({ ok: true });
 });
@@ -267,10 +298,11 @@ app.get('/api/my-uploads', (req, res) => {
 
 /**
  * SUBIDAS: Subir un fichero de audio a la carpeta del usuario
- * POST /api/upload
+ * POST /api/upload            → música importada
+ * POST /api/upload?type=sfx   → efecto de sonido (nunca pisa uno existente)
  *   Header  X-File-Name: <nombre.ext>  (codificado con encodeURIComponent)
  *   Body    bytes crudos del fichero (Content-Type de audio/octet-stream)
- * Devuelve los metadatos del track ya guardado en el servidor.
+ * Devuelve los metadatos del fichero ya guardado en el servidor.
  */
 app.post('/api/upload', (req, res) => {
     const payload = verifyToken(req);
@@ -280,17 +312,25 @@ app.post('/api/upload', (req, res) => {
     try { rawName = decodeURIComponent(req.headers['x-file-name'] || ''); }
     catch { rawName = req.headers['x-file-name'] || ''; }
 
-    const fileName = safeFileName(rawName);
+    const isSfx  = req.query.type === 'sfx';
+    let fileName = safeFileName(rawName);
     const ext = path.extname(fileName).toLowerCase();
     if (!fileName || !SUPPORTED_FORMATS.includes(ext))
         return res.status(400).json({ error: 'Formato de audio no soportado' });
 
     const folder = safeUserFolder(payload.username, payload.userId);
-    const dir    = path.join(UPLOADS_DIR, folder);
-    fs.mkdirSync(dir, { recursive: true });
+    const dir    = isSfx ? path.join(UPLOADS_DIR, folder, SFX_SUBFOLDER) : path.join(UPLOADS_DIR, folder);
+
+    let fd;
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        if (isSfx) ({ name: fileName, fd } = openUniqueFile(dir, fileName));
+    } catch {
+        return res.status(500).json({ error: 'Error al guardar el fichero' });
+    }
 
     const dest = path.join(dir, fileName);
-    const ws   = fs.createWriteStream(dest);
+    const ws   = fs.createWriteStream(dest, fd === undefined ? {} : { fd });
     let failed = false;
 
     ws.on('error', () => {
@@ -299,9 +339,13 @@ app.post('/api/upload', (req, res) => {
         if (!res.headersSent) res.status(500).json({ error: 'Error al guardar el fichero' });
     });
     req.on('error', () => { failed = true; ws.destroy(); });
+    // Subida interrumpida: no dejar un fichero a medias
+    ws.on('close', () => {
+        if (failed) fs.unlink(dest, () => { /* puede que ya no exista */ });
+    });
     ws.on('finish', () => {
         if (failed) return;
-        res.json(uploadedTrackMeta(folder, fileName));
+        res.json(isSfx ? uploadedSfxMeta(folder, fileName) : uploadedTrackMeta(folder, fileName));
     });
 
     req.pipe(ws);
@@ -309,7 +353,7 @@ app.post('/api/upload', (req, res) => {
 
 /**
  * SUBIDAS: Borrar un fichero importado del usuario
- * DELETE /api/upload?file=<nombre.ext>
+ * DELETE /api/upload?file=<nombre.ext>[&type=sfx]
  */
 app.delete('/api/upload', (req, res) => {
     const payload = verifyToken(req);
@@ -319,7 +363,8 @@ app.delete('/api/upload', (req, res) => {
     if (!fileName) return res.status(400).json({ error: 'Fichero requerido' });
 
     const folder   = safeUserFolder(payload.username, payload.userId);
-    const filePath = path.join(UPLOADS_DIR, folder, fileName);
+    const subdir   = req.query.type === 'sfx' ? SFX_SUBFOLDER : '';
+    const filePath = path.join(UPLOADS_DIR, folder, subdir, fileName);
     if (fs.existsSync(filePath)) {
         try { fs.unlinkSync(filePath); }
         catch { return res.status(500).json({ error: 'No se pudo borrar' }); }

@@ -18,6 +18,7 @@
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
 - ⚔️ **Pasar canciones entre partidas**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra partida de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)
+- 💥 **Efectos de sonido**: Tablero de efectos (soundboard) para lanzar sonidos encima de la música, con bucles de ambiente y volumen por efecto
 - ⚙️ **Persistencia**: Guarda tus preferencias (volumen, modo, etc.) automáticamente
 - ⌨️ **Atajos de teclado**: Control rápido sin usar el ratón
 - 🎨 **Tema fantasía oscura**: Interfaz inmersiva inspirada en ambientes medievales
@@ -84,6 +85,20 @@ const MUSIC_CONFIG = {
 };
 ```
 
+### Efectos de sonido
+
+Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd>E</kbd>); la música y los efectos siguen sonando en ambas vistas. Para empezar, añade audios con **Añadir efectos** o soltándolos sobre el tablero. El tablero es común a todas tus partidas.
+
+- **Clic**: lanza el efecto; varios clics se superponen
+- **⋯**: cambia nombre, icono y volumen, activa el **bucle** o borra el efecto
+- **Carpetas**: créalas con **+ Carpeta** y arrastra un efecto hasta su pestaña para guardarlo ahí (o hasta «Todos» para sacarlo). Con **＋** en la carpeta abierta creas una dentro. Al abrir una carpeta se ven también los efectos de sus subcarpetas, y al eliminarla los efectos se conservan
+- **Subir carpeta**: sube una carpeta de tu ordenador y reproduce en el tablero su mismo árbol de subcarpetas (las que no contienen audios se omiten)
+- **Efectos en bucle (∞)**: un clic los enciende y otro los apaga
+- **⏹ Parar todo**: detiene todos los efectos sin tocar la música
+- **Arrastrar**: reordena los botones
+
+> Algunos MP3 dejan un pequeño silencio al repetirse. Para bucles limpios, usa OGG o WAV.
+
 ### Atajos de teclado
 
 | Tecla | Acción |
@@ -96,6 +111,7 @@ const MUSIC_CONFIG = {
 | <kbd>M</kbd> | Silenciar / Desilenciar |
 | <kbd>N</kbd> | Siguiente canción |
 | <kbd>P</kbd> | Anterior canción |
+| <kbd>E</kbd> | Cambiar entre canciones y efectos |
 
 ### Modos de reproducción
 
@@ -132,6 +148,7 @@ ReproductorRol/
 │   ├── app.js              # Controlador principal
 │   ├── player.js           # Clase AudioPlayer
 │   ├── playlist.js         # Clase Playlist
+│   ├── soundboard.js       # Clase Soundboard (efectos de sonido)
 │   ├── fileExplorer.js     # Clase FileExplorer
 │   └── configManager.js    # Clase ConfigManager
 └── music/                  # Carpeta para tu música

@@ -34,6 +34,13 @@ const TUTORIAL_STEPS = [
         placement: 'above'
     },
     {
+        icon: '💥',
+        title: 'Efectos de Sonido',
+        text: 'Abre el tablero con este botón o con la tecla <strong>E</strong> y lanza espadas, puertas o truenos <strong>encima de la música</strong>. Con <strong>⋯</strong> cambias nombre, icono y volumen, o activas el <strong>bucle</strong> para ambientes como la lluvia.<br><span class="tutorial-hint">El tablero es el mismo en todas tus partidas.</span>',
+        target: '#btn-sfx',
+        placement: 'below'
+    },
+    {
         icon: '🔍',
         title: 'Busca al Instante',
         text: 'Filtra por nombre, descripción o carpeta para encontrar la pista perfecta justo cuando la necesitas en la mesa.',
@@ -82,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ============================================
     const player         = new AudioPlayer();
     const playlist       = new Playlist();
+    const soundboard     = new Soundboard();
     const campaignMgr    = new CampaignManager();
     const configManager  = new ConfigManager();
     const userMgr        = new UserManager();
@@ -140,6 +148,19 @@ document.addEventListener('DOMContentLoaded', () => {
         previewDuration: document.getElementById('preview-duration'),
         previewVolume:   document.getElementById('preview-volume'),
         previewClose:    document.getElementById('preview-close'),
+        appBody:         document.querySelector('.app-body'),
+        btnSfx:          document.getElementById('btn-sfx'),
+        sfxCount:        document.getElementById('sfx-count'),
+        sfxPanel:        document.getElementById('sfx-panel'),
+        sfxStopAll:      document.getElementById('sfx-stop-all'),
+        sfxClose:        document.getElementById('sfx-close'),
+        sfxVolume:       document.getElementById('sfx-volume'),
+        sfxFolders:      document.getElementById('sfx-folders'),
+        sfxAddFolder:    document.getElementById('sfx-add-folder'),
+        sfxFolderInput:  document.getElementById('sfx-folder-input'),
+        sfxGrid:         document.getElementById('sfx-grid'),
+        sfxAdd:          document.getElementById('sfx-add'),
+        sfxFilesInput:   document.getElementById('sfx-files-input'),
     };
 
     // Etiqueta de la carpeta virtual donde vive la música subida por el usuario.
@@ -237,6 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
             item.addEventListener('click', (e) => {
                 if (e.target.closest('.campaign-item-actions')) return;
                 if (e.target.contentEditable === 'true') return;
+                setSfxPanelOpen(false);   // elegir partida = querer ver sus canciones
                 switchCampaign(item.dataset.id);
             });
         });
@@ -422,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 item.textContent = campaignMgr.getCampaignById(id)?.name || '';
                 item.blur();
             }
-        }, { once: true });
+        });
     }
 
     // ============================================
@@ -1274,30 +1296,27 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(function(e) { console.error('Error cargando música importada:', e); });
     }
 
-    // Sube uno o varios ficheros al servidor (a la carpeta del usuario) y los
-    // añade al explorador. Cada fichero se envía como cuerpo crudo con su nombre
-    // en la cabecera X-File-Name.
-    async function uploadImportedFiles(fileList) {
-        var exts  = fileExplorer.supportedFormats;
-        var files = Array.prototype.filter.call(fileList, function(f) {
+    // Se queda con los ficheros cuya extensión de audio está soportada
+    function filterAudioFiles(fileList) {
+        var exts = fileExplorer.supportedFormats;
+        return Array.prototype.filter.call(fileList, function(f) {
             var i = f.name.lastIndexOf('.');
             return i !== -1 && exts.indexOf(f.name.slice(i).toLowerCase()) !== -1;
         });
-        if (files.length === 0) {
-            setUploadStatus('Ningún archivo de audio válido seleccionado.');
-            return;
-        }
+    }
 
-        var token    = userMgr.getToken();
+    // Envía ficheros al servidor uno a uno, como cuerpo crudo con su nombre en la
+    // cabecera X-File-Name. Devuelve los metadatos de los que se subieron bien.
+    async function sendAudioFiles(files, url, onProgress) {
         var uploaded = [];
         for (var i = 0; i < files.length; i++) {
             var file = files[i];
-            setUploadStatus('Subiendo ' + (i + 1) + ' de ' + files.length + '… (' + file.name + ')');
+            onProgress(i + 1, file);
             try {
-                var res = await fetch('/api/upload', {
+                var res = await fetch(url, {
                     method:  'POST',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
+                        'Authorization': 'Bearer ' + userMgr.getToken(),
                         'X-File-Name':   encodeURIComponent(file.name)
                     },
                     body: file
@@ -1308,6 +1327,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.error('Error al subir', file.name, e);
             }
         }
+        return uploaded;
+    }
+
+    // Sube música a la carpeta del usuario y la añade al explorador
+    async function uploadImportedFiles(fileList) {
+        var files = filterAudioFiles(fileList);
+        if (files.length === 0) {
+            setUploadStatus('Ningún archivo de audio válido seleccionado.');
+            return;
+        }
+
+        var uploaded = await sendAudioFiles(files, '/api/upload', function(n, file) {
+            setUploadStatus('Subiendo ' + n + ' de ' + files.length + '… (' + file.name + ')');
+        });
 
         if (uploaded.length > 0) {
             fileExplorer.addFilesFromConfig(uploaded, IMPORTED_FOLDER_LABEL);
@@ -1540,10 +1573,572 @@ document.addEventListener('DOMContentLoaded', () => {
     el.modalFilesInput.addEventListener('change', onPickFiles);
 
     // ============================================
+    // EFECTOS DE SONIDO (SOUNDBOARD)
+    // ============================================
+
+    var SFX_ICONS = ['⚔️', '🏹', '🛡️', '💥', '🔥', '⚡', '🌧️', '🌊', '💨', '🚪', '🔔', '🍺',
+                     '🐺', '🐉', '🐴', '👻', '💀', '✨', '📜', '🪙', '👣', '😱', '👏', '🎲'];
+    var SFX_PANEL_KEY  = 'bardicTunes_sfxPanelOpen';
+    var SFX_FOLDER_KEY = 'bardicTunes_sfxFolder';
+    var sfxEditor     = null;    // { id, close } del popover de edición abierto
+    var sfxUploading  = false;
+    var draggedSfxId  = null;
+
+    // La zona central muestra los efectos o la biblioteca, nunca ambos
+    function isSfxPanelOpen() {
+        return !el.sfxPanel.classList.contains('hidden');
+    }
+
+    function setSfxPanelOpen(open) {
+        closeSfxEditor();
+        el.sfxPanel.classList.toggle('hidden', !open);
+        el.appBody.classList.toggle('sfx-open', open);
+        el.btnSfx.setAttribute('aria-expanded', String(open));
+        localStorage.setItem(SFX_PANEL_KEY, String(open));
+    }
+
+    // ---------- Carpetas (pestañas) ----------
+
+    // Carpeta abierta; null = «Todos» (también si la recordada ya no existe)
+    function getOpenSfxFolder() {
+        return campaignMgr.getSoundFolderById(localStorage.getItem(SFX_FOLDER_KEY));
+    }
+
+    function openSfxFolder(id) {
+        closeSfxEditor();
+        if (id) localStorage.setItem(SFX_FOLDER_KEY, id);
+        else    localStorage.removeItem(SFX_FOLDER_KEY);
+        renderSfxPanel();
+    }
+
+    // Efectos de una carpeta y de sus subcarpetas (null = todos)
+    function getSfxInFolder(folder) {
+        var effects = campaignMgr.getSoundEffects();
+        if (!folder) return effects;
+        var ids = campaignMgr.getSoundFolderTreeIds(folder.id);
+        return effects.filter(function(s) { return ids.has(s.folderId); });
+    }
+
+    // Una fila por nivel: la primera con las carpetas superiores y, debajo, las
+    // subcarpetas de cada carpeta abierta. Así se salta entre hermanas con un clic.
+    function renderSfxFolders() {
+        var open = getOpenSfxFolder();
+        var path = open ? campaignMgr.getSoundFolderPath(open.id) : [];
+        el.sfxFolders.innerHTML = '';
+
+        [null].concat(path).forEach(function(parent) {
+            var parentId = parent ? parent.id : null;
+            var folders  = campaignMgr.getSoundSubfolders(parentId);
+            if (parent && folders.length === 0) return;
+
+            var row = document.createElement('div');
+            row.className = 'sfx-folder-row';
+            if (!parent) row.appendChild(buildSfxFolderTab(null, open, path));
+            folders.forEach(function(f) { row.appendChild(buildSfxFolderTab(f, open, path)); });
+
+            var btnNew = document.createElement('button');
+            btnNew.className   = 'btn-new-tag';
+            btnNew.textContent = '+ Carpeta';
+            btnNew.title       = parent ? 'Crear una carpeta dentro de «' + parent.name + '»' : 'Crear una carpeta de efectos';
+            btnNew.addEventListener('click', function() { askNewSfxFolder(btnNew, parentId); });
+            row.appendChild(btnNew);
+            el.sfxFolders.appendChild(row);
+        });
+    }
+
+    function buildSfxFolderTab(folder, open, path) {
+        var isOpen = folder === open;
+        var count  = getSfxInFolder(folder).length;
+
+        var tab = document.createElement('div');
+        tab.className  = 'sfx-folder' + (isOpen ? ' active' : (path.indexOf(folder) !== -1 ? ' in-path' : ''));
+        tab.dataset.id = folder ? folder.id : '';
+        tab.innerHTML  =
+            '<button class="sfx-folder-open"' + (isOpen ? ' aria-current="true"' : '') + '>' +
+            '<span>' + (folder ? '📁' : '🗂️') + '</span><span class="sfx-folder-name"></span>' +
+            '<span class="sfx-folder-count">' + count + '</span></button>' +
+            (folder && isOpen
+                ? '<button class="sfx-folder-action sfx-folder-sub" title="Crear una carpeta dentro">＋</button>' +
+                  '<button class="sfx-folder-action sfx-folder-rename" title="Renombrar carpeta">✏️</button>' +
+                  '<button class="sfx-folder-action sfx-folder-delete" title="Eliminar carpeta">✕</button>'
+                : '');
+        tab.querySelector('.sfx-folder-name').textContent = folder ? folder.name : 'Todos';
+        if (folder) tab.title = folder.name;
+
+        tab.querySelector('.sfx-folder-open').addEventListener('click', function() {
+            openSfxFolder(folder ? folder.id : null);
+        });
+        if (folder && isOpen) {
+            tab.querySelector('.sfx-folder-sub').addEventListener('click', function() {
+                // El campo aparece junto a la pestaña, que sigue a la vista
+                var slot = document.createElement('span');
+                tab.after(slot);
+                askNewSfxFolder(slot, folder.id);
+            });
+            tab.querySelector('.sfx-folder-rename').addEventListener('click', function() {
+                askSfxFolderName(tab, folder.name, function(name) {
+                    return campaignMgr.renameSoundFolder(folder.id, name);
+                });
+            });
+            tab.querySelector('.sfx-folder-delete').addEventListener('click', function() {
+                var parent = campaignMgr.getSoundFolderById(folder.parentId);
+                var hasSub = campaignMgr.getSoundSubfolders(folder.id).length > 0;
+                var msg = '¿Eliminar la carpeta «' + folder.name + '»' + (hasSub ? ' y sus subcarpetas' : '') + '?' +
+                    (count > 0 ? ' Sus efectos no se borran: pasan a «' + (parent ? parent.name : 'Todos') + '».' : '');
+                if (!confirm(msg)) return;
+                campaignMgr.removeSoundFolder(folder.id);
+                openSfxFolder(parent ? parent.id : null);
+            });
+        }
+
+        // Soltar un efecto sobre la pestaña lo mete en la carpeta («Todos» lo saca de la suya)
+        tab.addEventListener('dragover', function(e) {
+            if (!draggedSfxId) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            tab.classList.add('drop-target');
+        });
+        tab.addEventListener('dragleave', function(e) {
+            if (!tab.contains(e.relatedTarget)) tab.classList.remove('drop-target');
+        });
+        tab.addEventListener('drop', function(e) {
+            if (!draggedSfxId) return;
+            e.preventDefault();
+            campaignMgr.updateSoundEffect(draggedSfxId, { folderId: folder ? folder.id : null });
+            draggedSfxId = null;
+            renderSfxPanel();
+        });
+        return tab;
+    }
+
+    // Pide el nombre de una carpeta nueva y la abre
+    function askNewSfxFolder(target, parentId) {
+        askSfxFolderName(target, '', function(name) {
+            var created = campaignMgr.createSoundFolder(name, parentId);
+            if (created) localStorage.setItem(SFX_FOLDER_KEY, created.id);
+            return !!created;
+        });
+    }
+
+    // Cambia un elemento de la barra por un campo de texto. Enter o clic fuera guardan
+    // y Escape cancela. save(nombre) devuelve false si ya hay otra carpeta con ese nombre.
+    function askSfxFolderName(target, initial, save) {
+        closeSfxEditor();
+        var input = document.createElement('input');
+        input.type        = 'text';
+        input.className   = 'tag-new-input';
+        input.placeholder = 'Nombre de la carpeta...';
+        input.maxLength   = 40;
+        input.value       = initial;
+        target.replaceWith(input);
+        input.focus();
+        input.select();
+
+        input.addEventListener('keydown', function(e) {
+            e.stopPropagation();
+            if (e.key === 'Escape') input.value = initial;
+            if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); input.blur(); }
+        });
+        input.addEventListener('blur', function() {
+            var name = input.value.trim();
+            if (name && name !== initial && !save(name)) showToast('Ya existe la carpeta «' + name + '»');
+            renderSfxPanel();
+        }, { once: true });
+    }
+
+    // ---------- Tablero ----------
+
+    function renderSfxPanel() {
+        renderSfxFolders();
+        var folder  = getOpenSfxFolder();
+        var effects = getSfxInFolder(folder);
+        el.sfxGrid.innerHTML = '';
+
+        if (effects.length === 0) {
+            el.sfxGrid.innerHTML = '<div class="sfx-empty"><span class="empty-icon">💥</span>' +
+                (folder
+                    ? '<p>Carpeta vacía</p><p class="hint">Añade efectos aquí, o arrastra los de «Todos» hasta la pestaña de la carpeta</p>'
+                    : '<p>Sin efectos todavía</p><p class="hint">Pulsa «Añadir efectos» o suelta aquí tus archivos de audio</p>') +
+                '</div>';
+        }
+
+        effects.forEach(function(effect) {
+            var pad = document.createElement('div');
+            pad.className  = 'sfx-pad';
+            pad.dataset.id = effect.id;
+            pad.draggable  = true;
+            pad.tabIndex   = 0;
+            pad.setAttribute('role', 'button');
+            pad.innerHTML =
+                '<span class="sfx-pad-icon"></span>' +
+                '<span class="sfx-pad-name"></span>' +
+                '<span class="sfx-pad-loop" title="Suena en bucle">∞</span>' +
+                '<button class="sfx-pad-edit" title="Editar efecto">⋯</button>';
+            paintSfxPad(pad, effect);
+            attachSfxPadListeners(pad, effect.id);
+            el.sfxGrid.appendChild(pad);
+        });
+
+        updateSfxPlaying();
+    }
+
+    // Vuelca los datos del efecto en su botón (textContent/title: no hace falta escapar)
+    function paintSfxPad(pad, effect) {
+        pad.title = effect.name;
+        pad.classList.toggle('is-loop', effect.loop);
+        pad.querySelector('.sfx-pad-icon').textContent = effect.icon;
+        pad.querySelector('.sfx-pad-name').textContent = effect.name;
+    }
+
+    function getSfxPad(id) {
+        return Array.from(el.sfxGrid.querySelectorAll('.sfx-pad'))
+            .find(function(p) { return p.dataset.id === id; }) || null;
+    }
+
+    // Refresca solo el estado de reproducción, sin reconstruir el panel
+    function updateSfxPlaying() {
+        el.sfxGrid.querySelectorAll('.sfx-pad').forEach(function(pad) {
+            pad.classList.toggle('playing', soundboard.isPlaying(pad.dataset.id));
+        });
+        // Avisar en cada carpeta de que algo suena dentro, aunque no esté abierta
+        el.sfxFolders.querySelectorAll('.sfx-folder').forEach(function(tab) {
+            var folder = campaignMgr.getSoundFolderById(tab.dataset.id);
+            tab.classList.toggle('playing', !!folder && getSfxInFolder(folder).some(function(s) {
+                return soundboard.isPlaying(s.id);
+            }));
+        });
+        var count = soundboard.getPlayingCount();
+        el.sfxCount.textContent = count;
+        el.sfxCount.classList.toggle('hidden', count === 0);
+        el.sfxStopAll.disabled = count === 0;
+    }
+
+    soundboard.onStateChange = updateSfxPlaying;
+    soundboard.onError = function(effect) {
+        showToast('No se pudo reproducir «' + effect.name + '»');
+    };
+
+    function triggerSfx(id) {
+        var effect = campaignMgr.getSoundEffectById(id);
+        if (effect) soundboard.trigger(effect);
+    }
+
+    function clearSfxDropMarks() {
+        el.sfxGrid.querySelectorAll('.sfx-pad').forEach(function(p) {
+            p.classList.remove('drag-before', 'drag-after');
+        });
+    }
+
+    function attachSfxPadListeners(pad, id) {
+        var isAfter = function(e) {
+            var rect = pad.getBoundingClientRect();
+            return e.clientX > rect.left + rect.width / 2;
+        };
+
+        pad.addEventListener('click', function(e) {
+            if (e.target.closest('.sfx-pad-edit')) return;
+            triggerSfx(id);
+        });
+        pad.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && e.target === pad && !e.repeat) triggerSfx(id);
+        });
+        pad.querySelector('.sfx-pad-edit').addEventListener('click', function(e) {
+            e.stopPropagation();
+            var wasOpen = sfxEditor && sfxEditor.id === id;
+            closeSfxEditor();
+            if (!wasOpen) openSfxEditor(pad, id);
+        });
+
+        // Reordenar arrastrando
+        pad.addEventListener('dragstart', function(e) {
+            closeSfxEditor();
+            draggedSfxId = id;
+            e.dataTransfer.setData('application/bardic-sfx', id);
+            e.dataTransfer.effectAllowed = 'move';
+            pad.classList.add('dragging');
+        });
+        pad.addEventListener('dragend', function() {
+            draggedSfxId = null;
+            pad.classList.remove('dragging');
+            clearSfxDropMarks();
+        });
+        pad.addEventListener('dragover', function(e) {
+            if (!draggedSfxId || draggedSfxId === id) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            pad.classList.toggle('drag-before', !isAfter(e));
+            pad.classList.toggle('drag-after', isAfter(e));
+        });
+        pad.addEventListener('dragleave', function() {
+            pad.classList.remove('drag-before', 'drag-after');
+        });
+        pad.addEventListener('drop', function(e) {
+            if (!draggedSfxId || draggedSfxId === id) return;
+            e.preventDefault();
+            var list = campaignMgr.getSoundEffects();
+            var from = list.findIndex(function(s) { return s.id === draggedSfxId; });
+            var to   = list.findIndex(function(s) { return s.id === id; });
+            if (isAfter(e)) to++;
+            if (from < to) to--;   // hueco que deja el botón arrastrado
+            campaignMgr.reorderSoundEffect(draggedSfxId, to);
+            draggedSfxId = null;
+            renderSfxPanel();
+        });
+    }
+
+    function closeSfxEditor() {
+        if (sfxEditor) sfxEditor.close();
+    }
+
+    function openSfxEditor(pad, id) {
+        var effect = campaignMgr.getSoundEffectById(id);
+        if (!effect) return;
+
+        var pop = document.createElement('div');
+        pop.className = 'sfx-editor';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Editar efecto');
+        pop.innerHTML =
+            '<label class="sfx-field">Nombre<input type="text" class="sfx-name" maxlength="40"></label>' +
+            '<div class="sfx-field">Icono<div class="sfx-icons">' +
+            SFX_ICONS.map(function(i) {
+                return '<button type="button" class="sfx-icon-option" data-icon="' + i + '">' + i + '</button>';
+            }).join('') + '</div>' +
+            '<input type="text" class="sfx-icon-custom" maxlength="16" placeholder="…o escribe tu emoji" aria-label="Icono personalizado"></div>' +
+            '<label class="sfx-field">Carpeta<select class="sfx-folder-select select-fantasy"><option value="">Sin carpeta</option></select></label>' +
+            '<label class="sfx-field">Volumen<input type="range" class="sfx-volume preview-volume" min="0" max="100"></label>' +
+            '<label class="sfx-check"><input type="checkbox" class="sfx-loop"> Repetir en bucle (ambiente)</label>' +
+            '<button type="button" class="sfx-delete">🗑️ Borrar efecto</button>';
+
+        var nameInput   = pop.querySelector('.sfx-name');
+        var customInput = pop.querySelector('.sfx-icon-custom');
+        var volInput    = pop.querySelector('.sfx-volume');
+        var loopInput   = pop.querySelector('.sfx-loop');
+        var folderInput = pop.querySelector('.sfx-folder-select');
+        var icon        = effect.icon;
+
+        var addFolderOptions = function(parentId, prefix) {
+            campaignMgr.getSoundSubfolders(parentId).forEach(function(f) {
+                folderInput.add(new Option(prefix + f.name, f.id));
+                addFolderOptions(f.id, prefix + f.name + ' / ');
+            });
+        };
+        addFolderOptions(null, '');
+        folderInput.value = effect.folderId || '';
+
+        nameInput.value   = effect.name;
+        volInput.value    = Math.round(effect.volume * 100);
+        loopInput.checked = effect.loop;
+        customInput.value = SFX_ICONS.indexOf(icon) === -1 ? icon : '';
+
+        var markIcon = function() {
+            pop.querySelectorAll('.sfx-icon-option').forEach(function(b) {
+                b.classList.toggle('active', b.dataset.icon === icon);
+            });
+        };
+        markIcon();
+
+        // Lo que hay ahora mismo en el formulario
+        var draft = function() {
+            return Object.assign({}, effect, {
+                name:   nameInput.value.trim() || effect.name,
+                icon:   icon,
+                volume: volInput.value / 100,
+                loop:   loopInput.checked,
+                folderId: folderInput.value || null
+            });
+        };
+        // En vivo: se ve y se oye al momento, sin guardar
+        var preview = function() {
+            var d = draft();
+            var current = getSfxPad(id);
+            if (current) paintSfxPad(current, d);
+            soundboard.updateEffect(d);
+        };
+        var commit = function() {
+            var d = draft();
+            campaignMgr.updateSoundEffect(id, { name: d.name, icon: d.icon, volume: d.volume, loop: d.loop, folderId: d.folderId });
+        };
+
+        pop.addEventListener('input', function(e) {
+            if (e.target === customInput) {
+                icon = customInput.value.trim() || '🔔';
+                markIcon();
+            }
+            preview();
+        });
+        pop.addEventListener('change', commit);
+        folderInput.addEventListener('change', function() {
+            closeSfxEditor();    // guarda; el botón puede dejar de verse en la carpeta abierta
+            renderSfxPanel();
+        });
+        pop.querySelectorAll('.sfx-icon-option').forEach(function(b) {
+            b.addEventListener('click', function() {
+                icon = b.dataset.icon;
+                customInput.value = '';
+                markIcon();
+                preview();
+                commit();
+            });
+        });
+        pop.addEventListener('keydown', function(e) {
+            // Que los atajos globales no actúen mientras se edita
+            e.stopPropagation();
+            if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName === 'INPUT')) {
+                e.preventDefault();
+                closeSfxEditor();
+                var current = getSfxPad(id);
+                if (current) current.focus();
+            }
+        });
+        pop.querySelector('.sfx-delete').addEventListener('click', function() { deleteSfx(id); });
+
+        var onOutside = function(e) {
+            if (pop.contains(e.target) || e.target.closest('.sfx-pad-edit')) return;
+            closeSfxEditor();
+        };
+
+        sfxEditor = {
+            id: id,
+            close: function() {
+                sfxEditor = null;
+                document.removeEventListener('pointerdown', onOutside);
+                commit();
+                pop.remove();
+            }
+        };
+
+        document.body.appendChild(pop);
+        document.addEventListener('pointerdown', onOutside);
+
+        // Bajo el botón, sin salirse de la ventana
+        var rect = pad.getBoundingClientRect();
+        var pr   = pop.getBoundingClientRect();
+        var top  = rect.bottom + 4;
+        if (top + pr.height > window.innerHeight - 8) top = rect.top - pr.height - 4;
+        pop.style.top  = Math.max(8, Math.min(top, window.innerHeight - pr.height - 8)) + 'px';
+        pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - pr.width - 8)) + 'px';
+        nameInput.focus();
+    }
+
+    function deleteSfx(id) {
+        var effect = campaignMgr.getSoundEffectById(id);
+        if (!effect || !confirm('¿Borrar el efecto «' + effect.name + '»?')) return;
+
+        soundboard.stop(id, true);
+        fetch('/api/upload?type=sfx&file=' + encodeURIComponent(effect.fileName), {
+            method:  'DELETE',
+            headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
+        })
+            .then(function(r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                closeSfxEditor();
+                campaignMgr.removeSoundEffect(id);
+                soundboard.stop(id, true);   // por si se relanzó mientras se borraba
+                renderSfxPanel();
+            })
+            .catch(function(e) {
+                console.error('No se pudo borrar el efecto:', e);
+                showToast('No se pudo borrar «' + effect.name + '»');
+            });
+    }
+
+    // Sube efectos a la carpeta abierta. Con byFolder (carpeta elegida del ordenador)
+    // reproduce en el tablero su mismo árbol de carpetas, desde el nivel superior.
+    async function uploadSfxFiles(fileList, byFolder) {
+        if (sfxUploading) { showToast('Espera a que termine la subida actual'); return; }
+        var files = filterAudioFiles(fileList);
+        if (files.length === 0) { showToast('Ningún archivo de audio válido'); return; }
+
+        // El navegador no entrega los archivos de una carpeta en orden
+        if (byFolder) files.sort(function(a, b) {
+            return a.webkitRelativePath.localeCompare(b.webkitRelativePath, 'es', { numeric: true });
+        });
+
+        var open     = getOpenSfxFolder();
+        var openId   = open ? open.id : null;
+        var groups   = new Map();   // ruta de la carpeta en el ordenador → archivos
+        files.forEach(function(f) {
+            var dir = byFolder ? f.webkitRelativePath.split('/').slice(0, -1).join('/') : '';
+            if (!groups.has(dir)) groups.set(dir, []);
+            groups.get(dir).push(f);
+        });
+
+        sfxUploading = true;
+        el.sfxAdd.disabled = el.sfxAddFolder.disabled = true;
+        var label  = el.sfxAdd.querySelector('.btn-text');
+        var sent   = 0;
+        var done   = 0;
+        for (var [dir, group] of groups) {
+            var uploaded = await sendAudioFiles(group, '/api/upload?type=sfx', function() {
+                label.textContent = 'Subiendo ' + (++sent) + ' de ' + files.length + '…';
+            });
+            if (dir) campaignMgr.addSoundEffectsToPath(uploaded, dir.split('/'));
+            else     campaignMgr.addSoundEffects(uploaded, openId);
+            done += uploaded.length;
+        }
+        label.textContent = 'Añadir efectos';
+        el.sfxAdd.disabled = el.sfxAddFolder.disabled = false;
+        sfxUploading = false;
+
+        // Abrir la carpeta recién subida (todas las rutas empiezan por la elegida)
+        var rootName = Array.from(groups.keys())[0].split('/')[0].toLowerCase();
+        var root = byFolder && done > 0 && campaignMgr.getSoundSubfolders(null)
+            .find(function(f) { return f.name.toLowerCase() === rootName; });
+        if (root) openSfxFolder(root.id);
+        else { closeSfxEditor(); renderSfxPanel(); }
+
+        if (done < files.length) {
+            showToast(done + ' de ' + files.length + ' efectos subidos (algunos fallaron)');
+        }
+    }
+
+    el.btnSfx.addEventListener('click', function() { setSfxPanelOpen(!isSfxPanelOpen()); });
+    el.sfxClose.addEventListener('click', function() { setSfxPanelOpen(false); });
+    el.sfxStopAll.addEventListener('click', function() { soundboard.stopAll(); });
+    el.sfxGrid.addEventListener('scroll', closeSfxEditor);
+    window.addEventListener('resize', closeSfxEditor);
+
+    el.sfxVolume.value = Math.round(soundboard.getMasterVolume() * 100);
+    el.sfxVolume.addEventListener('input', function(e) { soundboard.setMasterVolume(e.target.value / 100); });
+    // Soltar el foco: los atajos de teclado se ignoran con un input enfocado
+    el.sfxVolume.addEventListener('pointerup', function() { el.sfxVolume.blur(); });
+
+    el.sfxAdd.addEventListener('click', function() { el.sfxFilesInput.click(); });
+    el.sfxFilesInput.addEventListener('change', function(e) {
+        if (e.target.files.length > 0) uploadSfxFiles(Array.from(e.target.files));
+        e.target.value = '';
+    });
+
+    el.sfxAddFolder.addEventListener('click', function() { el.sfxFolderInput.click(); });
+    el.sfxFolderInput.addEventListener('change', function(e) {
+        if (e.target.files.length > 0) uploadSfxFiles(Array.from(e.target.files), true);
+        e.target.value = '';
+    });
+
+    // Soltar archivos del ordenador sobre el panel
+    el.sfxPanel.addEventListener('dragover', function(e) {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        el.sfxPanel.classList.add('drop-files');
+    });
+    el.sfxPanel.addEventListener('dragleave', function(e) {
+        if (!el.sfxPanel.contains(e.relatedTarget)) el.sfxPanel.classList.remove('drop-files');
+    });
+    el.sfxPanel.addEventListener('drop', function(e) {
+        el.sfxPanel.classList.remove('drop-files');
+        if (e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        uploadSfxFiles(e.dataTransfer.files);
+    });
+
+    // ============================================
     // NUEVA PARTIDA
     // ============================================
 
     el.btnNewCampaign.addEventListener('click', function() {
+        setSfxPanelOpen(false);
         var c = campaignMgr.createCampaign('Nueva Partida');
         campaignMgr.setActiveCampaign(c.id);
         // Se conserva la cola actual al crear una nueva partida.
@@ -1742,6 +2337,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateVolumeIcon(muted ? 0 : player.getVolume());
                 break;
             }
+            case 'KeyE':
+                if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+                if (!el.modal.classList.contains('hidden')) return;
+                e.preventDefault();
+                setSfxPanelOpen(!isSfxPanelOpen());
+                break;
             case 'KeyN': e.preventDefault(); playlist.next(); break;
             case 'KeyP':
                 e.preventDefault();
@@ -1895,6 +2496,8 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCampaignsSidebar();
         renderLibrary();
         renderQueue();
+        renderSfxPanel();
+        setSfxPanelOpen(localStorage.getItem(SFX_PANEL_KEY) === 'true');
 
         console.log('%c🎶 Bardic Tunes v2 — Reproductor de Música para Rol', 'font-size:16px;font-weight:bold;color:#c9a227;');
         console.log('%cQue la música acompañe tus aventuras!', 'font-size:13px;font-style:italic;color:#a8a5a0;');
@@ -1903,7 +2506,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // El estado se guarda por usuario en el servidor (no en localStorage),
         // para que cada cuenta nueva lo vea una vez en cualquier navegador.
         if (!campaignMgr.tutorialSeen) {
-            setTimeout(function() { tutorial.start(true); }, 700);
+            setTimeout(startTutorial, 700);
         }
     }
 
@@ -1918,10 +2521,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // Al cerrar/terminar el tutorial, recordarlo en el perfil del usuario (servidor)
     tutorial.onEnd = function() { campaignMgr.markTutorialSeen(); };
 
+    // El recorrido señala elementos de la biblioteca: tiene que estar a la vista
+    function startTutorial() {
+        setSfxPanelOpen(false);
+        tutorial.start(true);
+    }
+
     // Botón de tutorial: reabre el recorrido guiado desde el principio
     var btnTutorial = document.getElementById('btn-tutorial');
     if (btnTutorial) {
-        btnTutorial.addEventListener('click', function() { tutorial.start(true); });
+        btnTutorial.addEventListener('click', startTutorial);
     }
 
     // ============================================
