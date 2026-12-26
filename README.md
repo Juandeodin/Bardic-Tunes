@@ -91,6 +91,7 @@ Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd
 
 - **Clic**: lanza el efecto; varios clics se superponen
 - **⋯**: cambia nombre, icono y volumen, activa el **bucle** o borra el efecto
+- **Selección múltiple**: marca la casilla de cada efecto, o usa <kbd>Ctrl</kbd> + clic (añadir o quitar) y <kbd>Shift</kbd> + clic (rango). Con varios marcados puedes moverlos de carpeta o eliminarlos a la vez, y al arrastrar uno viajan todos. <kbd>Esc</kbd> quita la selección
 - **Carpetas**: créalas con **+ Carpeta** y arrastra un efecto hasta su pestaña para guardarlo ahí (o hasta «Todos» para sacarlo). Con **＋** en la carpeta abierta creas una dentro. Al abrir una carpeta se ven también los efectos de sus subcarpetas, y al eliminarla los efectos se conservan
 - **Subir carpeta**: sube una carpeta de tu ordenador y reproduce en el tablero su mismo árbol de subcarpetas (las que no contienen audios se omiten)
 - **Efectos en bucle (∞)**: un clic los enciende y otro los apaga

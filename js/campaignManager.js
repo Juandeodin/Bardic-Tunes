@@ -366,20 +366,29 @@ class CampaignManager {
         this.save();
     }
 
-    removeSoundEffect(id) {
-        const index = this.soundEffects.findIndex(s => s.id === id);
-        if (index === -1) return;
-        this.soundEffects.splice(index, 1);
+    // Las operaciones sobre varios efectos hacen un único guardado: save() no espera
+    // respuesta y varios seguidos podrían llegar desordenados al servidor.
+
+    removeSoundEffects(ids) {
+        this.soundEffects = this.soundEffects.filter(s => !ids.includes(s.id));
         this.save();
     }
 
-    reorderSoundEffect(id, toIndex) {
-        const fromIndex = this.soundEffects.findIndex(s => s.id === id);
-        if (fromIndex === -1) return;
-        toIndex = Math.max(0, Math.min(toIndex, this.soundEffects.length - 1));
-        if (fromIndex === toIndex) return;
-        const [effect] = this.soundEffects.splice(fromIndex, 1);
-        this.soundEffects.splice(toIndex, 0, effect);
+    /** Mete los efectos en una carpeta (null = sin carpeta) */
+    moveSoundEffects(ids, folderId) {
+        if (!this.getSoundFolderById(folderId)) folderId = null;
+        this.soundEffects.forEach(s => { if (ids.includes(s.id)) s.folderId = folderId; });
+        this.save();
+    }
+
+    /** Coloca los efectos, en su orden actual, justo antes o después de otro que no esté entre ellos */
+    reorderSoundEffects(ids, targetId, after) {
+        const moved = this.soundEffects.filter(s => ids.includes(s.id));
+        const rest  = this.soundEffects.filter(s => !ids.includes(s.id));
+        const index = rest.findIndex(s => s.id === targetId);
+        if (index === -1 || moved.length === 0) return;
+        rest.splice(after ? index + 1 : index, 0, ...moved);
+        this.soundEffects = rest;
         this.save();
     }
 

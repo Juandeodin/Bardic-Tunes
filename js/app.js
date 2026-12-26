@@ -159,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sfxAddFolder:    document.getElementById('sfx-add-folder'),
         sfxFolderInput:  document.getElementById('sfx-folder-input'),
         sfxGrid:         document.getElementById('sfx-grid'),
+        sfxSelectionBar: document.getElementById('sfx-selection-bar'),
         sfxAdd:          document.getElementById('sfx-add'),
         sfxFilesInput:   document.getElementById('sfx-files-input'),
     };
@@ -1582,7 +1583,9 @@ document.addEventListener('DOMContentLoaded', () => {
     var SFX_FOLDER_KEY = 'bardicTunes_sfxFolder';
     var sfxEditor     = null;    // { id, close } del popover de edición abierto
     var sfxUploading  = false;
-    var draggedSfxId  = null;
+    var draggedSfxIds = [];      // efectos que se están arrastrando
+    var selectedSfxIds = new Set();
+    var lastSelectedSfxId = null;   // origen del rango de Shift+clic
 
     // La zona central muestra los efectos o la biblioteca, nunca ambos
     function isSfxPanelOpen() {
@@ -1591,6 +1594,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setSfxPanelOpen(open) {
         closeSfxEditor();
+        clearSfxSelection();
         el.sfxPanel.classList.toggle('hidden', !open);
         el.appBody.classList.toggle('sfx-open', open);
         el.btnSfx.setAttribute('aria-expanded', String(open));
@@ -1691,9 +1695,9 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // Soltar un efecto sobre la pestaña lo mete en la carpeta («Todos» lo saca de la suya)
+        // Soltar efectos sobre la pestaña los mete en la carpeta («Todos» los saca de la suya)
         tab.addEventListener('dragover', function(e) {
-            if (!draggedSfxId) return;
+            if (draggedSfxIds.length === 0) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             tab.classList.add('drop-target');
@@ -1702,11 +1706,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!tab.contains(e.relatedTarget)) tab.classList.remove('drop-target');
         });
         tab.addEventListener('drop', function(e) {
-            if (!draggedSfxId) return;
+            if (draggedSfxIds.length === 0) return;
             e.preventDefault();
-            campaignMgr.updateSoundEffect(draggedSfxId, { folderId: folder ? folder.id : null });
-            draggedSfxId = null;
-            renderSfxPanel();
+            moveSfx(draggedSfxIds, folder ? folder.id : null);
+            draggedSfxIds = [];
         });
         return tab;
     }
@@ -1773,13 +1776,89 @@ document.addEventListener('DOMContentLoaded', () => {
                 '<span class="sfx-pad-icon"></span>' +
                 '<span class="sfx-pad-name"></span>' +
                 '<span class="sfx-pad-loop" title="Suena en bucle">∞</span>' +
+                '<button class="sfx-pad-check" title="Seleccionar (Ctrl+clic; Shift+clic para un rango)" aria-label="Seleccionar efecto"></button>' +
                 '<button class="sfx-pad-edit" title="Editar efecto">⋯</button>';
             paintSfxPad(pad, effect);
             attachSfxPadListeners(pad, effect.id);
             el.sfxGrid.appendChild(pad);
         });
 
+        // Lo que deja de verse deja de estar seleccionado: nunca se borra algo oculto
+        var visible = new Set(effects.map(function(s) { return s.id; }));
+        Array.from(selectedSfxIds).forEach(function(id) { if (!visible.has(id)) selectedSfxIds.delete(id); });
+        updateSfxSelection();
         updateSfxPlaying();
+    }
+
+    // ---------- Selección múltiple ----------
+
+    // El clic normal sigue lanzando el efecto; se selecciona con la casilla,
+    // Ctrl/Cmd+clic (añadir/quitar) o Shift+clic (rango)
+    function selectSfx(id, isRange) {
+        var ids  = Array.from(el.sfxGrid.querySelectorAll('.sfx-pad')).map(function(p) { return p.dataset.id; });
+        var from = ids.indexOf(lastSelectedSfxId);
+        var to   = ids.indexOf(id);
+        if (isRange && from !== -1) {
+            selectedSfxIds = new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1));
+        } else {
+            if (!selectedSfxIds.delete(id)) selectedSfxIds.add(id);
+            lastSelectedSfxId = id;
+        }
+        updateSfxSelection();
+    }
+
+    function clearSfxSelection() {
+        selectedSfxIds.clear();
+        lastSelectedSfxId = null;
+        updateSfxSelection();
+    }
+
+    // Refresca el resaltado y la barra de acciones sin reconstruir el tablero
+    function updateSfxSelection() {
+        el.sfxGrid.querySelectorAll('.sfx-pad').forEach(function(pad) {
+            var selected = selectedSfxIds.has(pad.dataset.id);
+            pad.classList.toggle('selected', selected);
+            pad.querySelector('.sfx-pad-check').setAttribute('aria-pressed', String(selected));
+        });
+
+        var bar   = el.sfxSelectionBar;
+        var count = selectedSfxIds.size;
+        bar.classList.toggle('hidden', count === 0);
+        el.sfxPanel.classList.toggle('selecting', count > 0);
+        bar.innerHTML = '';
+        if (count === 0) return;
+
+        bar.innerHTML =
+            '<div class="selection-bar-inner">' +
+            '<span class="selection-count">' + count + ' seleccionado' + (count !== 1 ? 's' : '') + '</span>' +
+            '<select class="btn-sel sfx-sel-move" aria-label="Mover a una carpeta">' +
+            '<option value="" disabled selected hidden>📁 Mover a…</option><option value="none">Sin carpeta</option></select>' +
+            '<button class="btn-sel btn-sel-delete">🗑️ Eliminar</button>' +
+            '<button class="btn-sel btn-sel-clear">✕ Quitar selección</button>' +
+            '</div>';
+        var move = bar.querySelector('.sfx-sel-move');
+        addSfxFolderOptions(move, null, '');
+        move.addEventListener('change', function() {
+            moveSfx(Array.from(selectedSfxIds), move.value === 'none' ? null : move.value);
+        });
+        bar.querySelector('.btn-sel-delete').addEventListener('click', function() {
+            deleteSfx(Array.from(selectedSfxIds));
+        });
+        bar.querySelector('.btn-sel-clear').addEventListener('click', clearSfxSelection);
+    }
+
+    // Añade a un <select> el árbol de carpetas («Clima / Lluvia»)
+    function addSfxFolderOptions(select, parentId, prefix) {
+        campaignMgr.getSoundSubfolders(parentId).forEach(function(f) {
+            select.add(new Option(prefix + f.name, f.id));
+            addSfxFolderOptions(select, f.id, prefix + f.name + ' / ');
+        });
+    }
+
+    function moveSfx(ids, folderId) {
+        campaignMgr.moveSoundEffects(ids, folderId);
+        clearSfxSelection();
+        renderSfxPanel();
     }
 
     // Vuelca los datos del efecto en su botón (textContent/title: no hace falta escapar)
@@ -1837,7 +1916,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         pad.addEventListener('click', function(e) {
             if (e.target.closest('.sfx-pad-edit')) return;
-            triggerSfx(id);
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('.sfx-pad-check')) selectSfx(id, e.shiftKey);
+            else triggerSfx(id);
         });
         pad.addEventListener('keydown', function(e) {
             if (e.key === 'Enter' && e.target === pad && !e.repeat) triggerSfx(id);
@@ -1849,21 +1929,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!wasOpen) openSfxEditor(pad, id);
         });
 
-        // Reordenar arrastrando
+        // Reordenar arrastrando. Si el botón está seleccionado, viaja toda la selección.
         pad.addEventListener('dragstart', function(e) {
             closeSfxEditor();
-            draggedSfxId = id;
+            draggedSfxIds = selectedSfxIds.has(id) ? Array.from(selectedSfxIds) : [id];
             e.dataTransfer.setData('application/bardic-sfx', id);
             e.dataTransfer.effectAllowed = 'move';
-            pad.classList.add('dragging');
+            draggedSfxIds.forEach(function(d) { getSfxPad(d).classList.add('dragging'); });
         });
         pad.addEventListener('dragend', function() {
-            draggedSfxId = null;
-            pad.classList.remove('dragging');
+            draggedSfxIds = [];
+            el.sfxGrid.querySelectorAll('.dragging').forEach(function(p) { p.classList.remove('dragging'); });
             clearSfxDropMarks();
         });
         pad.addEventListener('dragover', function(e) {
-            if (!draggedSfxId || draggedSfxId === id) return;
+            if (draggedSfxIds.length === 0 || draggedSfxIds.includes(id)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             pad.classList.toggle('drag-before', !isAfter(e));
@@ -1873,15 +1953,10 @@ document.addEventListener('DOMContentLoaded', () => {
             pad.classList.remove('drag-before', 'drag-after');
         });
         pad.addEventListener('drop', function(e) {
-            if (!draggedSfxId || draggedSfxId === id) return;
+            if (draggedSfxIds.length === 0 || draggedSfxIds.includes(id)) return;
             e.preventDefault();
-            var list = campaignMgr.getSoundEffects();
-            var from = list.findIndex(function(s) { return s.id === draggedSfxId; });
-            var to   = list.findIndex(function(s) { return s.id === id; });
-            if (isAfter(e)) to++;
-            if (from < to) to--;   // hueco que deja el botón arrastrado
-            campaignMgr.reorderSoundEffect(draggedSfxId, to);
-            draggedSfxId = null;
+            campaignMgr.reorderSoundEffects(draggedSfxIds, id, isAfter(e));
+            draggedSfxIds = [];
             renderSfxPanel();
         });
     }
@@ -1917,13 +1992,7 @@ document.addEventListener('DOMContentLoaded', () => {
         var folderInput = pop.querySelector('.sfx-folder-select');
         var icon        = effect.icon;
 
-        var addFolderOptions = function(parentId, prefix) {
-            campaignMgr.getSoundSubfolders(parentId).forEach(function(f) {
-                folderInput.add(new Option(prefix + f.name, f.id));
-                addFolderOptions(f.id, prefix + f.name + ' / ');
-            });
-        };
-        addFolderOptions(null, '');
+        addSfxFolderOptions(folderInput, null, '');
         folderInput.value = effect.folderId || '';
 
         nameInput.value   = effect.name;
@@ -1991,7 +2060,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (current) current.focus();
             }
         });
-        pop.querySelector('.sfx-delete').addEventListener('click', function() { deleteSfx(id); });
+        pop.querySelector('.sfx-delete').addEventListener('click', function() { deleteSfx([id]); });
 
         var onOutside = function(e) {
             if (pop.contains(e.target) || e.target.closest('.sfx-pad-edit')) return;
@@ -2021,26 +2090,40 @@ document.addEventListener('DOMContentLoaded', () => {
         nameInput.focus();
     }
 
-    function deleteSfx(id) {
-        var effect = campaignMgr.getSoundEffectById(id);
-        if (!effect || !confirm('¿Borrar el efecto «' + effect.name + '»?')) return;
+    // Borra uno o varios efectos. Los que fallen en el servidor se quedan en el tablero.
+    async function deleteSfx(ids) {
+        var effects = ids.map(function(id) { return campaignMgr.getSoundEffectById(id); }).filter(Boolean);
+        if (effects.length === 0) return;
+        var what = effects.length === 1 ? 'el efecto «' + effects[0].name + '»' : effects.length + ' efectos';
+        if (!confirm('¿Borrar ' + what + '?')) return;
 
-        soundboard.stop(id, true);
-        fetch('/api/upload?type=sfx&file=' + encodeURIComponent(effect.fileName), {
-            method:  'DELETE',
-            headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
-        })
-            .then(function(r) {
+        clearSfxSelection();
+        var failed  = [];
+        var deleted = [];
+        await Promise.all(effects.map(async function(effect) {
+            soundboard.stop(effect.id, true);
+            try {
+                var r = await fetch('/api/upload?type=sfx&file=' + encodeURIComponent(effect.fileName), {
+                    method:  'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
+                });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
-                closeSfxEditor();
-                campaignMgr.removeSoundEffect(id);
-                soundboard.stop(id, true);   // por si se relanzó mientras se borraba
-                renderSfxPanel();
-            })
-            .catch(function(e) {
+                deleted.push(effect.id);
+            } catch (e) {
                 console.error('No se pudo borrar el efecto:', e);
-                showToast('No se pudo borrar «' + effect.name + '»');
-            });
+                failed.push(effect);
+            }
+        }));
+
+        if (deleted.length > 0) {
+            closeSfxEditor();
+            campaignMgr.removeSoundEffects(deleted);
+            deleted.forEach(function(id) { soundboard.stop(id, true); });   // por si se relanzó mientras se borraba
+            renderSfxPanel();
+        }
+        if (failed.length > 0) {
+            showToast('No se pudo borrar ' + (failed.length === 1 ? '«' + failed[0].name + '»' : failed.length + ' efectos'));
+        }
     }
 
     // Sube efectos a la carpeta abierta. Con byFolder (carpeta elegida del ordenador)
@@ -2097,6 +2180,8 @@ document.addEventListener('DOMContentLoaded', () => {
     el.sfxClose.addEventListener('click', function() { setSfxPanelOpen(false); });
     el.sfxStopAll.addEventListener('click', function() { soundboard.stopAll(); });
     el.sfxGrid.addEventListener('scroll', closeSfxEditor);
+    // Clic en el hueco entre botones → deseleccionar
+    el.sfxGrid.addEventListener('click', function(e) { if (e.target === el.sfxGrid) clearSfxSelection(); });
     window.addEventListener('resize', closeSfxEditor);
 
     el.sfxVolume.value = Math.round(soundboard.getMasterVolume() * 100);
@@ -2337,6 +2422,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateVolumeIcon(muted ? 0 : player.getVolume());
                 break;
             }
+            case 'Escape':
+                if (selectedSfxIds.size > 0) clearSfxSelection();
+                break;
             case 'KeyE':
                 if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
                 if (!el.modal.classList.contains('hidden')) return;
