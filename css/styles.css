@@ -1755,6 +1755,22 @@ body {
     color: rgba(168,165,160,0.9);
 }
 
+/* Enlace de apoyo al pie de la barra lateral */
+.link-coffee {
+    flex-shrink: 0;
+    padding: var(--spacing-sm);
+    border-top: 1px solid var(--border-color);
+    color: var(--gold);
+    font-size: 0.9rem;
+    text-align: center;
+    text-decoration: none;
+    transition: color 0.2s, background 0.2s;
+}
+.link-coffee:hover {
+    color: var(--gold-light);
+    background: rgba(201,162,39,0.08);
+}
+
 /* ============================================
    BOTÓN DE TUTORIAL (header)
    ============================================ */

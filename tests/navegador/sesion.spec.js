@@ -55,3 +55,11 @@ test('una sesión caducada pide entrar de nuevo', async ({ page }) => {
     await expect(page.locator('#login-screen')).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('bardic-token'))).toBeNull();
 });
+
+test('el enlace para invitar a un café se abre en otra pestaña', async ({ page, abrirApp }) => {
+    await abrirApp();
+    const enlace = page.locator('#link-coffee');
+    await expect(enlace).toBeInViewport({ ratio: 1 });
+    await expect(enlace).toHaveAttribute('href', 'https://buymeacoffee.com/juancas999u');
+    await expect(enlace).toHaveAttribute('target', '_blank');
+});
