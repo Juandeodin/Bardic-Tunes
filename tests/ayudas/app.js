@@ -15,9 +15,13 @@ const { crearWav } = require('./audio');
 const test = base.test.extend({
     admins: [[], { option: true }],
 
-    /** Servidor con una carpeta de música «Biblioteca»: Batalla.wav y Calma/Bosque.wav */
+    /** Servidor con una carpeta de música «Biblioteca»: Batalla.wav, Calma/Bosque.wav y Raros/Jefe #1 al 50%.wav */
     servidor: async ({ admins }, use) => {
-        const raiz     = crearCarpeta({ 'Biblioteca/Batalla.wav': crearWav(5), 'Biblioteca/Calma/Bosque.wav': crearWav(5) });
+        const raiz     = crearCarpeta({
+            'Biblioteca/Batalla.wav':             crearWav(5),
+            'Biblioteca/Calma/Bosque.wav':        crearWav(5),
+            'Biblioteca/Raros/Jefe #1 al 50%.wav': crearWav(5)
+        });
         const servidor = await arrancarServidor({ admins, carpetas: [raiz + '/Biblioteca'] });
         await use(servidor);
         await servidor.parar();

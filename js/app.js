@@ -552,9 +552,9 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tags de la pista
             const campaignTags = campaign.tags || [];
             const trackTagIds  = track.tags || [];
-            const tagPills = trackTagIds
-                .map(function(id) { return campaignTags.find(function(t) { return t.id === id; }); })
-                .filter(Boolean)
+            // En el mismo orden que la barra de etiquetas
+            const tagPills = campaignTags
+                .filter(function(t) { return trackTagIds.includes(t.id); })
                 .map(function(tag) {
                     return '<span class="tag-pill" style="background:' + tag.color + ';color:' + tagTextColor(tag.color) + '" title="' + escapeHtml(tag.name) + '">' + escapeHtml(tag.name) + '</span>';
                 }).join('');
@@ -923,7 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         var chips = tags.map(function(tag) {
             var isActive = activeTagFilters.has(tag.id);
-            return '<span class="tag-chip' + (isActive ? ' active' : '') + '" ' +
+            return '<span class="tag-chip' + (isActive ? ' active' : '') + '" draggable="true" ' +
                 'data-tag-id="' + tag.id + '" style="--tag-color:' + tag.color + ';--tag-text:' + tagTextColor(tag.color) + '">' +
                 escapeHtml(tag.name) +
                 '<button class="tag-edit" data-tag-id="' + tag.id + '" title="Editar nombre y color">✎</button>' +
@@ -948,6 +948,37 @@ document.addEventListener('DOMContentLoaded', () => {
                 var tagId = chip.dataset.tagId;
                 if (activeTagFilters.has(tagId)) activeTagFilters.delete(tagId);
                 else activeTagFilters.add(tagId);
+                renderLibrary();
+            });
+        });
+
+        // Arrastrar un tag sobre otro → ocupa su sitio
+        var draggedTagId = null;
+        tagsBar.querySelectorAll('.tag-chip').forEach(function(chip) {
+            var isTarget = function() { return draggedTagId && chip.dataset.tagId !== draggedTagId; };
+            chip.addEventListener('dragstart', function(e) {
+                draggedTagId = chip.dataset.tagId;
+                e.dataTransfer.setData('application/bardic-tag', draggedTagId);
+                e.dataTransfer.effectAllowed = 'move';
+                chip.classList.add('dragging');
+            });
+            chip.addEventListener('dragend', function() {
+                draggedTagId = null;
+                chip.classList.remove('dragging');
+            });
+            chip.addEventListener('dragover', function(e) {
+                if (!isTarget()) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                chip.classList.add('drag-over');
+            });
+            chip.addEventListener('dragleave', function(e) {
+                if (!chip.contains(e.relatedTarget)) chip.classList.remove('drag-over');
+            });
+            chip.addEventListener('drop', function(e) {
+                if (!isTarget()) return;
+                e.preventDefault();
+                campaignMgr.reorderTag(campaign.id, draggedTagId, chip.dataset.tagId);
                 renderLibrary();
             });
         });
@@ -1259,12 +1290,25 @@ document.addEventListener('DOMContentLoaded', () => {
     // HELPERS DE TRACKS
     // ============================================
 
+    // Las canciones de carpetas del servidor guardadas con versiones antiguas tienen la URL
+    // sin codificar, y con «#» o «%» no suenan: se usa la del explorador que le corresponde.
+    function currentSrc(src) {
+        if (!src || !fileExplorer || !src.startsWith('/absolute-music/')) return src;
+        var files = fileExplorer.files;
+        if (files.some(function(f) { return f.src === src; })) return src;
+        var match = files.find(function(f) {
+            return f.src && f.src.startsWith('/absolute-music/') && decodeURIComponent(f.src) === src;
+        });
+        return match ? match.src : src;
+    }
+
     function getPlayableTrack(campaignTrack) {
         var explorerFile = fileExplorer
             ? fileExplorer.files.find(function(f) { return f.path === campaignTrack.path; })
             : null;
         return Object.assign({}, campaignTrack, {
             file: explorerFile ? explorerFile.file : null,
+            src:  currentSrc(campaignTrack.src),
             displayName: campaignTrack.displayName || campaignTrack.name
         });
     }

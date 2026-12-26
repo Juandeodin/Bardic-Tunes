@@ -1381,6 +1381,9 @@ body {
     color: var(--tag-text, #fff);
 }
 
+.tag-chip.dragging { opacity: 0.4; }
+.tag-chip.drag-over { box-shadow: 0 0 0 2px var(--gold); }
+
 .tag-del,
 .tag-edit {
     background: none;

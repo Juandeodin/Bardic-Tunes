@@ -179,6 +179,25 @@ test('editar una etiqueta: nombre, color, repetidas y cancelar', async ({ page, 
         .toEqual({ id: 't1', name: 'Bosque', color: '#ffee88' });
 });
 
+test('arrastrar una etiqueta sobre otra cambia el orden, también en las canciones', async ({ page, abrirApp, usuario }) => {
+    const p = playlist('Taberna', ['a']);
+    p.tags = ['Uno', 'Dos', 'Tres'].map(n => ({ id: n, name: n, color: '#4a7c59' }));
+    p.tracks[0].tags = ['Uno', 'Tres'];
+    await abrirApp({ campaigns: [p] });
+    const chip     = (nombre) => page.locator('.tag-chip', { hasText: nombre });
+    const pildoras = fila(page, 'a').locator('.tag-pill');
+
+    await chip('Uno').dragTo(chip('Tres'));
+    await expect(page.locator('.tag-chip')).toHaveText([/Dos/, /Tres/, /Uno/]);
+    await expect(pildoras).toHaveText(['Tres', 'Uno']);
+    await chip('Uno').dragTo(chip('Tres'));
+    await expect(page.locator('.tag-chip')).toHaveText([/Dos/, /Uno/, /Tres/]);
+    await expect(page.locator('.tag-chip.active')).toHaveCount(0);
+
+    await expect.poll(async () => (await usuario.get('/api/campaigns')).datos.campaigns[0].tags.map(t => t.id))
+        .toEqual(['Dos', 'Uno', 'Tres']);
+});
+
 test('un nombre muy largo se recorta y no saca las etiquetas de la vista', async ({ page, abrirApp }) => {
     await page.setViewportSize({ width: 700, height: 600 });
     await abrirApp({ campaigns: [playlist('Taberna', ['Un nombre larguísimo '.repeat(8).trim()])] });

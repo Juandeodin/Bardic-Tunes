@@ -155,6 +155,19 @@ test('editar un tag cambia nombre y color, y rechaza datos no válidos o repetid
     assert.equal(guardados().length, 1);
 });
 
+test('reordenar tags: uno ocupa el sitio de otro', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map(n => gestor.createTag(taberna.id, n).id);
+    entorno.peticiones.length = 0;
+    gestor.reorderTag(taberna.id, a, c);
+    assert.equal(nombres(taberna.tags), 'bca');
+    gestor.reorderTag(taberna.id, a, b);
+    assert.equal(nombres(taberna.tags), 'abc');
+    gestor.reorderTag(taberna.id, a, a);
+    gestor.reorderTag(taberna.id, a, 'no-existe');
+    assert.equal(nombres(taberna.tags), 'abc');
+    assert.equal(guardados().length, 2);
+});
+
 // ---------- Efectos y carpetas ----------
 
 test('los efectos nuevos entran en la carpeta indicada, o sin carpeta si ya no existe', () => {

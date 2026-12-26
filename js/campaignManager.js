@@ -329,6 +329,16 @@ class CampaignManager {
         return tag;
     }
 
+    /** Mueve un tag al sitio que ocupa otro; los demás se desplazan */
+    reorderTag(campaignId, tagId, targetId) {
+        const tags = this.getCampaignById(campaignId)?.tags || [];
+        const from = tags.findIndex(t => t.id === tagId);
+        const to   = tags.findIndex(t => t.id === targetId);
+        if (from === -1 || to === -1 || from === to) return;
+        tags.splice(to, 0, ...tags.splice(from, 1));
+        this.save();
+    }
+
     deleteTag(campaignId, tagId) {
         const campaign = this.getCampaignById(campaignId);
         if (!campaign) return;

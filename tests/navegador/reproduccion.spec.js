@@ -41,6 +41,23 @@ test('las canciones de las carpetas del servidor se añaden y suenan', async ({ 
     await comprobarQueSuena(page, 'Bosque');
 });
 
+test('una canción con # y % suena, también si se guardó con la URL antigua sin codificar', async ({ page, abrirApp, usuario }) => {
+    const { folders } = (await usuario.get('/api/server-config')).datos;
+    const { files }   = (await usuario.get('/api/files?folder=' + encodeURIComponent(folders[0]))).datos;
+    const nueva       = { ...files.find(f => f.name === 'Jefe #1 al 50%'), tags: [] };
+    const alias       = nueva.src.split('/')[2];
+    const antigua     = { ...nueva, src: '/absolute-music/' + alias + '/Raros/Jefe #1 al 50%.wav' };
+
+    for (const pista of [nueva, antigua]) {
+        await abrirApp({ campaigns: [playlist('Taberna', [], { tracks: [pista] })] });
+        await page.click('#btn-add-songs');   // espera a que estén cargadas las carpetas
+        await expect(page.locator('.tree-folder-name:text-is("Biblioteca")')).toBeVisible();
+        await page.click('#modal-close');
+        await page.locator('.song-row .col-num').dblclick();
+        await comprobarQueSuena(page, 'Jefe #1 al 50%');
+    }
+});
+
 test('controles: pausa, siguiente y paso automático en modo secuencial', async ({ page, abrirApp, usuario }) => {
     const pistas = [];
     for (const nombre of ['a.wav', 'b.wav']) {

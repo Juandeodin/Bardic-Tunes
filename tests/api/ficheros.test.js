@@ -20,7 +20,8 @@ before(async () => {
         'package.json':      '{}',
         'data/users.json':   '[{"passwordHash":"secreto"}]',
         'music/ROL/01. Taberna.wav':   WAV,
-        'music/ROL/Sub/Mazmorra.wav':  WAV
+        'music/ROL/Sub/Mazmorra.wav':  WAV,
+        'music/ROL/Jefe #1 al 50%.wav': WAV
     });
     servidor = await arrancarServidor({ carpetas: [musica], proyecto });
 });
@@ -70,8 +71,32 @@ test('lista una carpeta con sus subcarpetas, solo audio, y se puede reproducir',
 
 test('las carpetas relativas al proyecto también se pueden reproducir', async () => {
     const r = await listar('music/ROL');
-    assert.deepEqual(nombres(r), ['Mazmorra', 'Taberna']);
+    assert.deepEqual(nombres(r), ['Jefe #1 al 50%', 'Mazmorra', 'Taberna']);
     for (const f of r.datos.files) assert.equal((await fetch(new URL(f.src, servidor.url + '/'))).status, 200, f.src);
+});
+
+test('se reproducen las canciones con #, % y otros caracteres especiales en la ruta', async () => {
+    const rara = crearCarpeta({
+        'Rol #1 100%/Tema #2.wav':        WAV,
+        'Rol #1 100%/Al 50% de vida.wav': WAV,
+        'Rol #1 100%/Raro%20.wav':        WAV,
+        'Rol #1 100%/Sub #3/Ñu & +.wav':  WAV
+    });
+    const otro = await arrancarServidor({ carpetas: [rara] });
+    try {
+        const r = await otro.pedir('GET', '/api/files?folder=' + encodeURIComponent(path.join(rara, 'Rol #1 100%')));
+        assert.equal(r.datos.files.length, 4);
+        for (const f of r.datos.files) assert.deepEqual(await otro.pedir('GET', f.src), { status: 200, datos: WAV }, f.src);
+    } finally {
+        await otro.parar();
+        borrarCarpeta(rara);
+    }
+});
+
+test('el árbol de música devuelve rutas que se pueden reproducir', async () => {
+    const files = (await pedir('/api/music-tree')).datos.folders.flatMap(f => f.files);
+    assert.ok(files.some(f => f.path === 'music/ROL/Jefe #1 al 50%.wav'));
+    for (const f of files) assert.equal((await pedir('/' + f.src)).status, 200, f.src);
 });
 
 test('permite las carpetas de config.js y las subcarpetas de las permitidas', async () => {

@@ -620,6 +620,11 @@ app.get('/api/music-tree', (req, res) => {
     }
 });
 
+/** Codifica una ruta para usarla como URL: sin esto, un «#» o un «%» en el nombre la rompen. */
+function encodeUrlPath(route) {
+    return route.split('/').map(encodeURIComponent).join('/');
+}
+
 /**
  * Escanea una carpeta y devuelve archivos de audio
  */
@@ -640,7 +645,7 @@ function scanFolder(fullPath, relativePath) {
                     fileName: item,
                     folder: relativePath,
                     path: `${relativePath}/${item}`,
-                    src: `${relativePath}/${item}`,
+                    src: encodeUrlPath(`${relativePath}/${item}`),
                     extension: ext
                 });
             }
@@ -688,7 +693,7 @@ function scanFolderRecursive(fullPath, relativePath, isAbsolute = false, alias =
                     fileName: item,
                     folder: relativePath || path.basename(basePath),
                     path: `${relativePath || path.basename(basePath)}/${item}`,
-                    src: `/absolute-music/${alias}/${relativeFromBase}`,
+                    src: encodeUrlPath(`/absolute-music/${alias}/${relativeFromBase}`),
                     extension: ext,
                     isFromServer: true,
                     isAbsolute: isAbsolute
