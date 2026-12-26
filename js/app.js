@@ -2643,6 +2643,10 @@ document.addEventListener('DOMContentLoaded', () => {
         var usernameDisplay = document.getElementById('current-username');
         if (usernameDisplay) usernameDisplay.textContent = userMgr.getUsername();
 
+        // Distintivo de las cuentas de administrador
+        document.getElementById('admin-badge').classList.toggle('hidden', !campaignMgr.isAdmin);
+        document.querySelector('.app-header').classList.toggle('is-admin', campaignMgr.isAdmin);
+
         // Restaurar preferencias de reproducción
         var savedVol = localStorage.getItem('bardicTunes_volume');
         if (savedVol) { el.volumeSlider.value = parseFloat(savedVol) * 100; updateVolumeIcon(parseFloat(savedVol)); }

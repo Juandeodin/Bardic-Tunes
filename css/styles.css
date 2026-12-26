@@ -1670,6 +1670,25 @@ body {
     font-style: italic;
 }
 
+/* Cuentas de administrador: insignia, nombre destacado y cabecera en púrpura */
+.admin-badge {
+    padding: 1px 10px;
+    background: linear-gradient(180deg, var(--magic-purple) 0%, #4b3570 100%);
+    border: 1px solid var(--gold);
+    border-radius: 999px;
+    box-shadow: 0 0 10px var(--magic-glow);
+    color: #fff;
+    font-family: var(--font-title);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    cursor: default;
+}
+.app-header.is-admin {
+    border-bottom-color: var(--magic-purple);
+    background: linear-gradient(180deg, rgba(107,76,154,0.4) 0%, rgba(107,76,154,0.08) 100%);
+}
+.app-header.is-admin .current-username { color: var(--gold-light); font-weight: 600; }
+
 .btn-logout {
     background: none;
     border: 1px solid rgba(255,255,255,0.1);
@@ -1712,6 +1731,8 @@ body {
 
 @media (max-width: 600px) {
     .btn-tutorial-text { display: none; }
+    .admin-badge-text { display: none; }
+    .admin-badge { padding: 1px 6px; }
 }
 
 /* ============================================
