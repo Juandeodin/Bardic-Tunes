@@ -10,7 +10,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '🎶',
         title: '¡Bienvenido a Bardic Tunes!',
-        text: 'Tu reproductor de música para ambientar partidas de rol. Te enseñamos lo esencial en menos de un minuto.<br><span class="tutorial-hint">Navega con los botones o con las flechas ← → del teclado.</span>'
+        text: 'Tu reproductor de música para ambientar partidas de rol. Te enseñamos lo esencial en un par de minutos.<br><span class="tutorial-hint">Navega con los botones o con las flechas ← → del teclado.</span>'
     },
     {
         icon: '⚔️',
@@ -20,23 +20,44 @@ const TUTORIAL_STEPS = [
         placement: 'right'
     },
     {
+        icon: '📝',
+        title: 'Descríbela',
+        text: 'Junto al nombre de la playlist puedes escribir una <strong>descripción</strong>: para qué escena es, qué ambiente tiene… Se guarda con <strong>Enter</strong> o al pulsar fuera.<br><span class="tutorial-hint">Con <strong>Escape</strong> descartas el cambio.</span>',
+        target: '#campaign-description',
+        placement: 'below'
+    },
+    {
         icon: '📂',
         title: 'Añade Canciones',
-        text: 'Importa música desde las carpetas de tu ordenador. Las canciones se guardan en la <strong>playlist activa</strong>, con su descripción y etiquetas.',
+        text: 'Sube carpetas o archivos de tu ordenador y añádelos con ➕ a la <strong>playlist activa</strong>. Con <strong>▶️</strong> puedes escuchar una canción antes de añadirla.<br><span class="tutorial-hint">Lo que subes queda guardado en «Mis canciones importadas».</span>',
         target: '#btn-add-songs',
         placement: 'below'
     },
     {
         icon: '🎵',
         title: 'La Biblioteca',
-        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, edita la descripción en línea y organízalas con <strong>etiquetas</strong>. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.',
+        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, y clic en su descripción para editarla. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.<br><span class="tutorial-hint">Arrástralas para cambiar su orden.</span>',
         target: '#song-library',
         placement: 'above'
+    },
+    {
+        icon: '🏷️',
+        title: 'Etiquetas de Colores',
+        text: 'Crea etiquetas con <strong>+ Tag</strong> y asígnalas con el botón 🏷️ de cada canción. <strong>Clic</strong> en una etiqueta para filtrar, <strong>✎</strong> para cambiar su nombre y color, y <strong>arrástralas</strong> para ordenarlas.<br><span class="tutorial-hint">Cada playlist tiene sus propias etiquetas.</span>',
+        target: '#tags-bar',
+        placement: 'below'
     },
     {
         icon: '💥',
         title: 'Efectos de Sonido',
         text: 'Abre el tablero con este botón o con la tecla <strong>E</strong> y lanza espadas, puertas o truenos <strong>encima de la música</strong>. Con <strong>⋯</strong> cambias nombre, icono y volumen, o activas el <strong>bucle</strong> para ambientes como la lluvia.<br><span class="tutorial-hint">El tablero es el mismo en todas tus playlists.</span>',
+        target: '#btn-sfx',
+        placement: 'below'
+    },
+    {
+        icon: '🗂️',
+        title: 'Ordena tus Efectos',
+        text: 'Dentro del tablero puedes repartir los efectos en <strong>carpetas</strong>: arrástralos hasta una pestaña o sube una carpeta entera con sus subcarpetas. Con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varios para moverlos o eliminarlos a la vez.',
         target: '#btn-sfx',
         placement: 'below'
     },
@@ -50,7 +71,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '▶️',
         title: 'Controles de Reproducción',
-        text: 'Play/pausa, anterior y siguiente, y una barra de progreso para saltar a cualquier punto.<br><span class="tutorial-hint"></span>',
+        text: 'Play/pausa, anterior y siguiente, orden aleatorio 🔀, bucle 🔁 y una barra de progreso para saltar a cualquier punto.<br><span class="tutorial-hint">Atajos: <strong>Espacio</strong> play/pausa, <strong>P</strong> anterior, <strong>N</strong> siguiente y ← → para saltar 5 segundos.</span>',
         target: '.controls-center',
         placement: 'above'
     },
@@ -67,6 +88,23 @@ const TUTORIAL_STEPS = [
         text: '<strong>Arrastra</strong> canciones desde la biblioteca hasta aquí para encolarlas. Reordénalas arrastrando los chips, o quítalas con la ✕.',
         target: '.queue-row',
         placement: 'above'
+    },
+    // El botón de ejemplo hace cosas distintas según la cuenta, y puede no estar
+    {
+        icon: '🎁',
+        title: 'Contenido de Ejemplo',
+        text: 'Con este botón añades a tu cuenta playlists y efectos ya preparados. Son <strong>tu copia</strong>: cámbialos como quieras.<br><span class="tutorial-hint">Púlsalo de nuevo más adelante para recibir las novedades sin perder tus cambios.</span>',
+        target: '.app-header:not(.is-admin) ~ .app-body #btn-example',
+        placement: 'right',
+        optional: true
+    },
+    {
+        icon: '📜',
+        title: 'Publica el Ejemplo',
+        text: 'Como administrador, este botón ofrece a todos los usuarios una <strong>copia de todas tus playlists y efectos</strong>. Las cuentas nuevas empiezan con ella.<br><span class="tutorial-hint">Cada publicación sustituye a la anterior.</span>',
+        target: '.app-header.is-admin ~ .app-body #btn-example',
+        placement: 'right',
+        optional: true
     },
     {
         icon: '📖',

@@ -1823,7 +1823,7 @@ body {
 .tutorial-popover {
     position: fixed;
     z-index: 3001;
-    width: min(340px, calc(100vw - 32px));
+    width: min(370px, calc(100vw - 32px));
     background: var(--bg-dark);
     border: 1px solid var(--gold);
     border-radius: var(--border-radius);
@@ -1920,11 +1920,13 @@ body {
     gap: var(--spacing-sm);
 }
 .tutorial-step-count {
+    white-space: nowrap;
     font-size: 0.78rem;
     color: var(--text-muted);
     font-family: var(--font-body);
 }
 .tutorial-skip {
+    white-space: nowrap;
     background: none;
     border: none;
     color: var(--text-muted);

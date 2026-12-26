@@ -4,10 +4,11 @@
  * flotante explicativa. Se lanza automáticamente la primera vez y puede
  * reabrirse en cualquier momento desde el botón de tutorial del header.
  *
- * Cada paso: { icon, title, text, target?, placement? }
+ * Cada paso: { icon, title, text, target?, placement?, optional? }
  *   - target:    selector CSS del elemento a resaltar. Si falta o no es
  *                visible, el paso se muestra centrado y atenúa toda la pantalla.
  *   - placement: 'below' | 'above' | 'right' | 'left' | 'auto' (por defecto)
+ *   - optional:  si es true, el paso se omite cuando su elemento no es visible
  */
 class Tutorial {
     static SEEN_KEY = 'bardicTunes_tutorialSeen';
@@ -21,7 +22,8 @@ class Tutorial {
     }
 
     constructor(steps) {
-        this.steps  = steps || [];
+        this.allSteps = steps || [];
+        this.steps  = this.allSteps;   // los que se muestran en este recorrido
         this.index  = 0;
         this.active = false;
         this.onEnd  = null;
@@ -61,6 +63,7 @@ class Tutorial {
     // ============================================
 
     start(fromBeginning = true) {
+        this.steps = this.allSteps.filter(s => !s.optional || this._visibleTarget(s));
         if (this.steps.length === 0) return;
         this._build();
         if (fromBeginning) this.index = 0;
@@ -159,6 +162,12 @@ class Tutorial {
     // POSICIONAMIENTO DEL FOCO Y LA VENTANA
     // ============================================
 
+    /** Elemento que resalta el paso, o null si no tiene o no está a la vista */
+    _visibleTarget(step) {
+        const target = step.target ? document.querySelector(step.target) : null;
+        return target && target.offsetParent !== null && target.getClientRects().length > 0 ? target : null;
+    }
+
     _reposition() {
         if (!this.active) return;
 
@@ -167,13 +176,10 @@ class Tutorial {
         const spotlight = this._els.spotlight;
         const popover   = this._els.popover;
 
-        const target  = step.target ? document.querySelector(step.target) : null;
-        const visible = target &&
-            target.offsetParent !== null &&
-            target.getClientRects().length > 0;
+        const target = this._visibleTarget(step);
 
         // Paso centrado: sin foco, se atenúa toda la pantalla
-        if (!visible) {
+        if (!target) {
             overlay.classList.add('dim');
             spotlight.classList.add('hidden-spot');
             popover.classList.add('centered');
