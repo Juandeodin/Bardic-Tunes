@@ -8,6 +8,8 @@
  *   peticiones    - llamadas a fetch: [{ metodo, ruta, cabeceras, cuerpo }]
  *   responder     - (peticion) => ({ status, datos }); respuesta de fetch
  *   audios        - todos los Audio creados
+ *   conexiones    - todos los EventSource creados
+ *   sessionStorage
  *   reloj.ahora   - valor de performance.now()
  *   window        - el objeto global del navegador
  */
@@ -21,6 +23,7 @@ class AudioFalso {
         this.oyentes = {};
         this.errorAlSonar = null;   // si se asigna, play() falla con él
     }
+    get paused() { return !this.sonando; }
     addEventListener(tipo, fn) { (this.oyentes[tipo] ||= []).push(fn); }
     /** Simula un evento del navegador: 'ended', 'loadedmetadata'... */
     emitir(tipo) { (this.oyentes[tipo] || []).forEach(fn => fn({ type: tipo })); }
@@ -50,9 +53,11 @@ function crearLocalStorage() {
 function cargarClase(fichero, nombre) {
     const entorno = {
         localStorage: crearLocalStorage(),
+        sessionStorage: crearLocalStorage(),
         peticiones:   [],
         responder:    () => ({ status: 200, datos: {} }),
         audios:       [],
+        conexiones:   [],
         reloj:        { ahora: 0 },
         window:       { location: { recargas: 0, reload() { this.recargas++; } } }
     };
@@ -60,10 +65,15 @@ function cargarClase(fichero, nombre) {
     const globales = {
         window:       entorno.window,
         localStorage: entorno.localStorage,
+        sessionStorage: entorno.sessionStorage,
         performance:  { now: () => entorno.reloj.ahora },
         console:      { log() {}, warn() {}, error() {} },
         Audio: class extends AudioFalso {
             constructor(src) { super(src); entorno.audios.push(this); }
+        },
+        EventSource: class {
+            constructor(url) { this.url = url; this.readyState = 1; entorno.conexiones.push(this); }
+            close() { this.readyState = 2; }
         },
         fetch: async (ruta, opciones = {}) => {
             const peticion = {

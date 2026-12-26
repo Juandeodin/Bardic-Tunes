@@ -9,9 +9,12 @@
 class Soundboard {
     static VOLUME_KEY = 'bardicTunes_sfxVolume';
     static FADE_MS    = 400;
+    static FINISHED_MS = 10000;   // tiempo que getVoices() recuerda los que acabaron solos
 
     constructor() {
-        this.voices = new Set();   // sonidos en curso: { id, audio, volume, gain, fadeTimer }
+        this.voices = new Set();   // sonidos en curso: { id, key, src, startedAt, audio, volume, gain, fadeTimer }
+        this.finished = [];        // acabados solos hace poco: { voice, at }
+        this.voiceCount = 0;
 
         const saved = parseFloat(localStorage.getItem(Soundboard.VOLUME_KEY));
         this.masterVolume = isNaN(saved) ? 0.8 : Math.max(0, Math.min(1, saved));
@@ -32,7 +35,11 @@ class Soundboard {
         }
 
         const audio = new Audio(effect.src);
-        const voice = { id: effect.id, audio, volume: effect.volume, gain: 1, fadeTimer: null };
+        const voice = {
+            id: effect.id, key: effect.id + ':' + Date.now().toString(36) + ':' + (++this.voiceCount),
+            src: effect.src, startedAt: performance.now(),
+            audio, volume: effect.volume, gain: 1, fadeTimer: null
+        };
         audio.loop = !!effect.loop;
         this._applyVolume(voice);
         this.voices.add(voice);
@@ -43,7 +50,10 @@ class Soundboard {
             this._release(voice);
             if (this.onError) this.onError(effect);
         };
-        audio.addEventListener('ended', () => this._release(voice));
+        audio.addEventListener('ended', () => {
+            if (this.voices.has(voice) && !voice.fadeTimer) this.finished.push({ voice, at: performance.now() });
+            this._release(voice);
+        });
         audio.addEventListener('error', fail);
         audio.play().catch(fail);
 
@@ -52,11 +62,13 @@ class Soundboard {
 
     /** Detiene un efecto con un fundido corto (o de golpe si immediate) */
     stop(id, immediate = false) {
+        this.finished = this.finished.filter(f => f.voice.id !== id);
         this._voicesOf(id, true).forEach(v => immediate ? this._release(v) : this._fadeOut(v));
         this._notify();
     }
 
     stopAll() {
+        this.finished = [];
         this.voices.forEach(v => this._fadeOut(v));
         this._notify();
     }
@@ -89,6 +101,19 @@ class Soundboard {
     /** Número de efectos distintos que están sonando */
     getPlayingCount() {
         return new Set([...this.voices].filter(v => !v.fadeTimer).map(v => v.id)).size;
+    }
+
+    /**
+     * Sonidos para la sala: [{ key, src, volume, loop, elapsed }]. Los que acaban solos
+     * siguen saliendo un rato; si uno desaparece es que se paró a mano. Así un oyente
+     * con algo de retraso no se queda sin el final, ni se pierde un efecto muy corto.
+     */
+    getVoices() {
+        const now = performance.now();
+        this.finished = this.finished.filter(f => now - f.at < Soundboard.FINISHED_MS);
+        return [...this.finished.map(f => f.voice), ...[...this.voices].filter(v => !v.fadeTimer)].map(v => ({
+            key: v.key, src: v.src, volume: v.volume, loop: v.audio.loop, elapsed: (now - v.startedAt) / 1000
+        }));
     }
 
     // ============================================

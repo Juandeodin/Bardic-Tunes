@@ -36,6 +36,7 @@
             </div>
 
             <div id="login-error" class="login-error hidden"></div>
+            <a href="/sala" class="btn-login-link">📡 Unirse a una sala como oyente</a>
         </div>
     </div>
 
@@ -50,6 +51,11 @@
             </h1>
             <p class="app-subtitle">Reproductor de Música para Rol</p>
             <div class="header-user">
+                <button id="btn-room" class="btn-tutorial" title="Sala: que otros escuchen lo que pones">
+                    <span class="btn-tutorial-icon">📡</span>
+                    <span class="btn-tutorial-text">Sala</span>
+                    <span id="room-count" class="sfx-count hidden" title="Oyentes en la sala">0</span>
+                </button>
                 <button id="btn-tutorial" class="btn-tutorial" title="Ver tutorial de uso">
                     <span class="btn-tutorial-icon">📖</span>
                     <span class="btn-tutorial-text">Tutorial</span>
@@ -259,11 +265,36 @@
         </div>
     </div>
 
+    <!-- Modal: Sala (que otros escuchen en directo) -->
+    <div id="room-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Sala">
+        <div class="modal-content room-modal">
+            <div class="modal-header">
+                <h2 class="modal-title">📡 Tu Sala</h2>
+                <button id="room-close" class="modal-close" title="Cerrar ventana (la sala sigue como esté)">✕</button>
+            </div>
+            <div class="modal-body">
+                <p class="room-text">Con la sala abierta, quien entre con tu enlace oye a la vez que tú la música y los efectos que pongas. No necesita cuenta.</p>
+                <div class="room-row">
+                    <span id="room-state" class="room-state" role="status"></span>
+                    <button id="room-toggle" class="btn-fantasy"></button>
+                </div>
+                <div class="room-row">
+                    <input type="text" id="room-link" class="login-input" readonly aria-label="Enlace de la sala">
+                    <button id="room-copy" class="btn-fantasy">Copiar</button>
+                </div>
+                <h3 class="room-subtitle">Oyentes</h3>
+                <ul id="room-listeners" class="room-listeners"></ul>
+                <button id="room-renew" class="btn-login-link">Generar un enlace nuevo</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="config.js"></script>
     <script src="js/player.js"></script>
     <script src="js/playlist.js"></script>
     <script src="js/soundboard.js"></script>
+    <script src="js/roomHost.js"></script>
     <script src="js/fileExplorer.js"></script>
     <script src="js/configManager.js"></script>
     <script src="js/campaignManager.js"></script>

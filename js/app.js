@@ -89,6 +89,13 @@ const TUTORIAL_STEPS = [
         target: '.queue-row',
         placement: 'above'
     },
+    {
+        icon: '📡',
+        title: 'Tu Sala',
+        text: 'Abre tu <strong>sala</strong> y comparte el enlace: tus jugadores oirán a la vez que tú la música y los efectos, sin necesidad de cuenta.<br><span class="tutorial-hint">El enlace es siempre el mismo, así que pueden guardarlo.</span>',
+        target: '#btn-room',
+        placement: 'below'
+    },
     // El botón de ejemplo hace cosas distintas según la cuenta, y puede no estar
     {
         icon: '🎁',
@@ -128,6 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const player         = new AudioPlayer();
     const playlist       = new Playlist();
     const soundboard     = new Soundboard();
+    const roomHost       = new RoomHost();
     const campaignMgr    = new CampaignManager();
     const configManager  = new ConfigManager();
     const userMgr        = new UserManager();
@@ -202,6 +210,16 @@ document.addEventListener('DOMContentLoaded', () => {
         sfxSelectionBar: document.getElementById('sfx-selection-bar'),
         sfxAdd:          document.getElementById('sfx-add'),
         sfxFilesInput:   document.getElementById('sfx-files-input'),
+        btnRoom:         document.getElementById('btn-room'),
+        roomCount:       document.getElementById('room-count'),
+        roomModal:       document.getElementById('room-modal'),
+        roomClose:       document.getElementById('room-close'),
+        roomState:       document.getElementById('room-state'),
+        roomToggle:      document.getElementById('room-toggle'),
+        roomLink:        document.getElementById('room-link'),
+        roomCopy:        document.getElementById('room-copy'),
+        roomListeners:   document.getElementById('room-listeners'),
+        roomRenew:       document.getElementById('room-renew'),
     };
 
     // Etiqueta de la carpeta virtual donde vive la música subida por el usuario.
@@ -215,7 +233,11 @@ document.addEventListener('DOMContentLoaded', () => {
         el.trackTitle.textContent   = info.title;
         el.trackFolder.textContent  = info.folder || '';
         el.timeDuration.textContent = AudioPlayer.formatTime(info.duration);
+        if (roomHost.isOpen && !roomSrc(player.currentTrack)) showToast('Esta canción no está en el servidor: en la sala no se oye');
+        roomHost.publish();
     };
+
+    player.onPositionChange = () => { roomHost.publish(); };
 
     player.onTimeUpdate = (info) => {
         el.timeCurrent.textContent      = AudioPlayer.formatTime(info.currentTime);
@@ -237,6 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 numCell.textContent = String(idx + 1);
             }
         }
+        roomHost.publish();
     };
 
     player.onTrackEnd = () => {
@@ -2061,7 +2084,10 @@ document.addEventListener('DOMContentLoaded', () => {
         el.sfxStopAll.disabled = count === 0;
     }
 
-    soundboard.onStateChange = updateSfxPlaying;
+    soundboard.onStateChange = function() {
+        updateSfxPlaying();
+        roomHost.publish();
+    };
     soundboard.onError = function(effect) {
         showToast('No se pudo reproducir «' + effect.name + '»');
     };
@@ -2192,6 +2218,7 @@ document.addEventListener('DOMContentLoaded', () => {
             var current = getSfxPad(id);
             if (current) paintSfxPad(current, d);
             soundboard.updateEffect(d);
+            roomHost.publish();
         };
         var commit = function() {
             var d = draft();
@@ -2408,6 +2435,107 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ============================================
+    // SALA: que otros escuchen en directo
+    // ============================================
+
+    // URL con la que los oyentes pueden pedir el audio, o null si solo está en este navegador
+    function roomSrc(track) {
+        var src = track && !(track.file instanceof File) && (track.src || track.path);
+        return src ? new URL(src, window.location.href).pathname : null;
+    }
+
+    roomHost.getState = function() {
+        var track = player.currentTrack;
+        var src   = roomSrc(track);
+        return {
+            music: src ? {
+                src:      src,
+                name:     track.displayName || track.name,
+                position: player.getCurrentTime(),
+                playing:  player.isPlaying,
+                loop:     player.isLooping
+            } : null,
+            voices: soundboard.getVoices()
+        };
+    };
+
+    function renderRoom() {
+        var open  = roomHost.isOpen;
+        var names = roomHost.listeners;
+        el.btnRoom.classList.toggle('active', open);
+        el.roomCount.classList.toggle('hidden', !open);
+        el.roomCount.textContent  = names.length;
+        el.roomState.classList.toggle('open', open && roomHost.connected);
+        el.roomState.textContent  = !open ? 'Cerrada' : roomHost.connected ? '● Abierta' : 'Sin conexión, reintentando...';
+        el.roomToggle.textContent = open ? 'Cerrar sala' : 'Abrir sala';
+        el.roomLink.value         = roomHost.code ? window.location.origin + '/sala/' + roomHost.code : '';
+        el.roomCopy.disabled      = !roomHost.code;
+        el.roomListeners.innerHTML = names.map(function(n) { return '<li>' + escapeHtml(n) + '</li>'; }).join('') ||
+            '<li class="empty">' + (open ? 'Todavía no hay nadie' : 'Abre la sala para ver quién escucha') + '</li>';
+    }
+
+    roomHost.onChange = renderRoom;
+    roomHost.onLost   = function(message) { showToast(message); };
+
+    function closeRoomModal() {
+        el.roomModal.classList.add('hidden');
+    }
+
+    el.btnRoom.addEventListener('click', function() {
+        renderRoom();
+        el.roomModal.classList.remove('hidden');
+        roomHost.load().catch(function(e) {
+            console.error('Error al consultar la sala:', e);
+            showToast('No se pudo consultar tu sala');
+        });
+    });
+    el.roomClose.addEventListener('click', closeRoomModal);
+    el.roomModal.addEventListener('click', function(e) { if (e.target === el.roomModal) closeRoomModal(); });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeRoomModal();
+    });
+
+    el.roomToggle.addEventListener('click', async function() {
+        el.roomToggle.disabled = true;
+        try {
+            if (roomHost.isOpen) await roomHost.close();
+            else await roomHost.open();
+        } catch (e) {
+            console.error('Error con la sala:', e);
+            showToast('El servidor no responde: la sala puede tardar un par de minutos en cerrarse');
+        } finally {
+            el.roomToggle.disabled = false;
+        }
+    });
+
+    el.roomCopy.addEventListener('click', async function() {
+        var copied;
+        try {
+            await navigator.clipboard.writeText(el.roomLink.value);
+            copied = true;
+        } catch (e) {
+            // Sin HTTPS el navegador no ofrece navigator.clipboard
+            el.roomLink.select();
+            copied = document.execCommand('copy');
+        }
+        showToast(copied ? 'Enlace copiado' : 'Copia el enlace con Ctrl + C');
+    });
+
+    el.roomRenew.addEventListener('click', async function() {
+        if (!confirm('¿Generar un enlace nuevo? El actual dejará de funcionar y quienes estén escuchando saldrán de la sala.')) return;
+        try {
+            await roomHost.renewCode();
+            showToast('Enlace nuevo listo');
+        } catch (e) {
+            console.error('Error al renovar el enlace:', e);
+            showToast('No se pudo generar el enlace');
+        }
+    });
+
+    window.addEventListener('pagehide', function() { roomHost.leave(); });
+    window.addEventListener('pageshow', function() { roomHost.publish(); });   // vuelta con el botón Atrás
+
+    // ============================================
     // CONTENIDO DE EJEMPLO
     // ============================================
 
@@ -2501,6 +2629,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.btnLoop.addEventListener('click', function() {
         var isLooping = player.toggleLoop();
         el.btnLoop.classList.toggle('active', isLooping);
+        roomHost.publish();
     });
 
     el.playbackMode.addEventListener('change', function(e) { playlist.setMode(e.target.value); });
@@ -2666,7 +2795,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 break;
             case 'KeyE':
                 if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-                if (!el.modal.classList.contains('hidden')) return;
+                if (!el.modal.classList.contains('hidden') || !el.roomModal.classList.contains('hidden')) return;
                 e.preventDefault();
                 setSfxPanelOpen(!isSfxPanelOpen());
                 break;
@@ -2835,6 +2964,9 @@ document.addEventListener('DOMContentLoaded', () => {
         renderQueue();
         renderSfxPanel();
         setSfxPanelOpen(localStorage.getItem(SFX_PANEL_KEY) === 'true');
+        roomHost.setToken(userMgr.getToken());
+        renderRoom();
+        roomHost.resume();
 
         console.log('%c🎶 Bardic Tunes v2 — Reproductor de Música para Rol', 'font-size:16px;font-weight:bold;color:#c9a227;');
         console.log('%cQue la música acompañe tus aventuras!', 'font-size:13px;font-style:italic;color:#a8a5a0;');
@@ -2850,8 +2982,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Botón de logout
     var btnLogout = document.getElementById('btn-logout');
     if (btnLogout) {
-        btnLogout.addEventListener('click', function() {
-            if (confirm('¿Cerrar sesión de ' + userMgr.getUsername() + '?')) userMgr.logout();
+        btnLogout.addEventListener('click', async function() {
+            if (!confirm('¿Cerrar sesión de ' + userMgr.getUsername() + '?')) return;
+            try { await roomHost.close(); } catch (e) { /* el servidor la cerrará solo */ }
+            userMgr.logout();
         });
     }
 
@@ -2882,6 +3016,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(function() { hideLoginScreen(); startApp(); })
             .catch(function() {
                 // Token expirado o inválido: borrar sesión y pedir login de nuevo
+                sessionStorage.removeItem(RoomHost.OPEN_KEY);   // puede entrar otra persona
                 userMgr.logout();
             });
     } else {

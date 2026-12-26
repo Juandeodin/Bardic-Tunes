@@ -21,6 +21,7 @@
 - ⚔️ **Pasar canciones entre playlists**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra playlist de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)
 - 💥 **Efectos de sonido**: Tablero de efectos (soundboard) para lanzar sonidos encima de la música, con bucles de ambiente y volumen por efecto
+- 📡 **Salas**: Comparte un enlace y tus jugadores oyen a la vez que tú la música y los efectos, sin necesidad de cuenta
 - ✨ **Contenido de ejemplo**: Un administrador puede publicar playlists etiquetadas y efectos ya ordenados para todos los usuarios
 - ⚙️ **Persistencia**: Guarda tus preferencias (volumen, modo, etc.) automáticamente
 - ⌨️ **Atajos de teclado**: Control rápido sin usar el ratón
@@ -103,6 +104,24 @@ Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd
 
 > Algunos MP3 dejan un pequeño silencio al repetirse. Para bucles limpios, usa OGG o WAV.
 
+### Salas
+
+Para que tus jugadores oigan en directo lo que pones:
+
+1. Pulsa **📡 Sala** en la cabecera y luego **Abrir sala**
+2. Copia el enlace y pásaselo
+3. Ellos lo abren, escriben su nombre y pulsan **Entrar en la sala** (no necesitan cuenta)
+
+- **El enlace es siempre el mismo**: pueden guardarlo y esperar dentro aunque la sala esté cerrada. Con **Generar un enlace nuevo** el anterior deja de funcionar y salen todos
+- **Volumen**: cada oyente ajusta el suyo, de música y de efectos. Tus controles generales de volumen no les afectan; el volumen propio de cada efecto (⋯), sí
+- **Qué ven**: el título de la canción y tu nombre, pero no la cola ni los efectos
+- **Preescucha**: no se emite, pero la música se pausa también en la sala mientras preescuchas
+- Solo emite una pestaña a la vez: si abres la sala en otra, la primera deja de emitir
+
+> Cada oyente descarga el audio de tu servidor. Para jugar con gente de fuera de tu red, el servidor tiene que ser accesible desde internet, y conviene contar con suficiente velocidad de subida. Hasta 50 oyentes por sala.
+
+> En iPhone y iPad el volumen se cambia con los botones del dispositivo: iOS no permite hacerlo desde una web. Safari tampoco reproduce todos los formatos; MP3 es el más seguro.
+
 ### Contenido de ejemplo
 
 Un administrador puede ofrecer a todo el mundo playlists y efectos ya preparados:
@@ -155,6 +174,7 @@ Si el administrador añade o quita canciones de una playlist y vuelve a publicar
 ```
 ReproductorRol/
 ├── index.html              # Página principal
+├── sala.html               # Página de los oyentes de una sala
 ├── config.js               # Configuración de carpetas
 ├── server.js               # Servidor Express
 ├── CONTEXT.md              # Documentación técnica completa
@@ -168,6 +188,9 @@ ReproductorRol/
 │   ├── player.js           # Clase AudioPlayer
 │   ├── playlist.js         # Clase Playlist
 │   ├── soundboard.js       # Clase Soundboard (efectos de sonido)
+│   ├── roomHost.js         # Clase RoomHost (sala: quien dirige)
+│   ├── roomListener.js     # Clase RoomListener (sala: oyente)
+│   ├── sala.js             # Controlador de sala.html
 │   ├── fileExplorer.js     # Clase FileExplorer
 │   └── configManager.js    # Clase ConfigManager
 └── music/                  # Carpeta para tu música

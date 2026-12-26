@@ -32,8 +32,9 @@ Express app on port 3000. Responsibilities:
 - **Per-user data**: `GET`/`PUT /api/campaigns` — gated by `verifyToken()` (Bearer header). Each user's campaigns are stored as a single JSON file at `data/campaigns/<userId>.json`; users live in `data/users.json`. There is no database.
 - **Uploads**: `POST`/`DELETE /api/upload` store a user's music in `data/uploads/<user>/`; with `?type=sfx` they target the `efectos/` subfolder (soundboard) and never overwrite an existing file. Served at `/user-music`.
 - **Example content**: users listed in `ADMIN_USERS` (comma-separated env var) can `POST /api/example`, which snapshots their whole account into `data/example/example.json` and copies their uploaded audio to `data/example/audio/<hash>.<ext>` (served at `/example-music`; never deleted, since users' copies reference it). `GET /api/example` returns the snapshot, and `CampaignManager.addExample()` clones it into the user's data (on register, or via the sidebar button).
+- **Rooms ("salas")**: a user broadcasts what they play and guests without an account listen at `/sala/<code>`. No audio is relayed: the host `PUT`s the full state (what plays, at which second) to `/api/room` on every change and every 5 s, and the server pushes it over SSE (`GET /api/rooms/:code/events`) to listeners, who play the same files themselves. Codes persist in `data/rooms.json`; everything else is in memory. `cleanRoomState()` whitelists state fields and audio paths: a new field or public audio path must be added there. Only one tab (`session`) may broadcast; others get 409 unless `takeOver`.
 - **Music scanning**: `GET /api/files?folder=...` scans a folder recursively for supported audio formats, only inside `music/`, `MUSIC_FOLDERS` or the folders in `config.js` (else 403); `GET /api/server-config` exposes the `MUSIC_FOLDERS` env var to the client; `GET /api/music-tree` walks `music/`.
-- **Static serving**: allowlist only — `index.html`, `config.js`, `css/`, `js/`, `music/`. Never serve the project root: path blocks on `/data` can be bypassed with encoded URLs. A new public file or folder must be added to that list. Scanned folders are served, audio files only, via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` when `/api/files` scans a folder).
+- **Static serving**: allowlist only — `index.html`, `sala.html`, `config.js`, `css/`, `js/`, `music/`. Never serve the project root: path blocks on `/data` can be bypassed with encoded URLs. A new public file or folder must be added to that list. Scanned folders are served, audio files only, via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` at startup for configured folders, and when `/api/files` scans one).
 - Supported audio extensions are defined in `SUPPORTED_FORMATS` in `server.js` (mirror the list in `config.js` / `configManager.js` if you change it).
 
 ### Frontend (`js/`, plain `<script>` globals — each class is attached to `window`)
@@ -45,6 +46,8 @@ The main collaborating classes:
 - **`Playlist`** (`playlist.js`) — the *temporary* in-memory playback queue (modes: `manual` / `sequential` / `shuffle`). Not persisted; dedupes by `track.path`.
 - **`AudioPlayer`** (`player.js`) — HTML5 Audio wrapper. `loadTrack()` resolves the source in priority order: `track.file` (local `File` → object URL) → `track.src` (server URL) → `track.path`.
 - **`Soundboard`** (`soundboard.js`) — sound-effects engine: one independent `Audio` per trigger, layered over the music. Audio only; effect data lives in `CampaignManager.soundEffects` and the UI in `app.js` (it replaces the library in the central area while open).
+- **`RoomHost`** (`roomHost.js`) — broadcasts the room. `app.js` provides `getState()` and must call `roomHost.publish()` after anything that changes what is heard. In `Soundboard.getVoices()`, a voice missing from the list means it was stopped by hand; those that end on their own stay listed for 10 s.
+- **`RoomListener`** (`roomListener.js`) — the listener's engine, used only by `sala.html` with its controller `sala.js`. Corrects the music when it drifts over 1 s.
 - **`FileExplorer`** (`fileExplorer.js`) — the import modal's folder tree.
 - **`ConfigManager`** (`configManager.js`) — preloads music folders; priority is `MUSIC_FOLDERS` env (via `/api/server-config`) **over** the local `config.js`.
 
@@ -60,10 +63,10 @@ Campaigns and effects cloned from the example content also carry `exampleId` (th
 
 `soundEffects` and `soundFolders` are per user (shared by all campaigns). Folders are a purely virtual tree: files stay flat in `efectos/`. `PUT /api/campaigns` whitelists top-level fields: add new ones in `server.js` too or they are silently dropped.
 
-`localStorage` holds only the session token/username and playback prefs (`bardicTunes_volume`, `bardicTunes_playbackMode`, `bardicTunes_loop`, `bardicTunes_sfxVolume`, `bardicTunes_sfxPanelOpen`, `bardicTunes_sfxFolder`). Campaign data is **not** in localStorage despite older docs — it moved server-side.
+`localStorage` holds only the session token/username and playback prefs (`bardicTunes_volume`, `bardicTunes_playbackMode`, `bardicTunes_loop`, `bardicTunes_sfxVolume`, `bardicTunes_sfxPanelOpen`, `bardicTunes_sfxFolder`; for listeners, `bardicTunes_roomName`, `bardicTunes_roomMusicVolume`, `bardicTunes_roomSfxVolume`). `sessionStorage` holds `bardicTunes_roomOpen`, so the room survives a reload of that tab. Campaign data is **not** in localStorage despite older docs — it moved server-side.
 
 ## Conventions
-- **Naming**: what the user sees as a "playlist" is a `campaign` in code, API, CSS and stored data (it used to be called "partida"). The `Playlist` class is the playback queue, shown as "cola". Never say "partida" or "campaña" in the UI for it.
+- **Naming**: what the user sees as a "playlist" is a `campaign` in code, API, CSS and stored data (it used to be called "partida"). The `Playlist` class is the playback queue, shown as "cola". A `room` in code is a "sala" in the UI. Never say "partida" or "campaña" in the UI for it.
 - Vanilla JS only, ES6+ classes, no frameworks or dependencies on the frontend. Each class file ends with `window.ClassName = ClassName`.
 - Keep the dark-fantasy visual theme (CSS variables in `css/styles.css`; Cinzel/Crimson Text fonts).
 - All user-facing HTML strings are built by string concatenation in `app.js`; user-supplied text must go through `escapeHtml()`.

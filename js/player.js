@@ -17,6 +17,7 @@ class AudioPlayer {
         this.onTimeUpdate = null;
         this.onTrackLoaded = null;
         this.onPlayStateChange = null;
+        this.onPositionChange = null;   // salto, o arranque real tras cargar
         
         this._initAudio();
         this._loadSettings();
@@ -73,6 +74,10 @@ class AudioPlayer {
                 this.onPlayStateChange(false);
             }
         });
+        
+        ['seeked', 'playing'].forEach(type => this.audio.addEventListener(type, () => {
+            if (this.onPositionChange) this.onPositionChange();
+        }));
         
         // Errores
         this.audio.addEventListener('error', (e) => {

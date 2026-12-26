@@ -79,3 +79,30 @@ test('avisa una sola vez si un audio no se puede reproducir', async () => {
     assert.deepEqual(errores, ['Trueno']);
     assert.equal(tablero.isPlaying('t'), false);
 });
+
+test('getVoices() describe lo que suena para la sala', () => {
+    tablero.setMasterVolume(0.1);   // el volumen general es solo de quien dirige
+    tablero.trigger(TRUENO);
+    tablero.trigger(TRUENO);
+    entorno.reloj.ahora = 1500;
+    const voces = tablero.getVoices();
+    assert.notEqual(voces[0].key, voces[1].key);
+    assert.deepEqual({ ...voces[0], key: '' }, { key: '', src: '/t.mp3', volume: 0.5, loop: false, elapsed: 1.5 });
+});
+
+test('getVoices() recuerda un rato los que acaban solos, pero no los parados', (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    tablero.trigger(TRUENO);
+    tablero.trigger(LLUVIA);
+    entorno.audios[0].emitir('ended');
+    assert.equal(tablero.getVoices().length, 2);
+    tablero.stop('l');
+    assert.deepEqual(tablero.getVoices().map(v => v.src), ['/t.mp3'], 'apagándose ya no sale');
+    avanzar(t, 10001);
+    assert.equal(tablero.getVoices().length, 0);
+
+    tablero.trigger(TRUENO);
+    entorno.audios[2].emitir('ended');
+    tablero.stopAll();
+    assert.equal(tablero.getVoices().length, 0);
+});

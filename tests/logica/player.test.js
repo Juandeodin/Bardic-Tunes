@@ -74,3 +74,11 @@ test('recuerda volumen y bucle', () => {
 test('formatea la duración', () => {
     assert.deepEqual([0, 5, 65, 600, NaN, Infinity].map(AudioPlayer.formatTime), ['0:00', '0:05', '1:05', '10:00', '0:00', '0:00']);
 });
+
+test('avisa al saltar y al arrancar de verdad', () => {
+    let avisos = 0;
+    reproductor.onPositionChange = () => avisos++;
+    reproductor.audio.emitir('seeked');
+    reproductor.audio.emitir('playing');
+    assert.equal(avisos, 2);
+});

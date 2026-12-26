@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📡 Sala · Bardic Tunes</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <!-- Rutas absolutas: esta página se sirve en /sala y en /sala/CODIGO -->
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+    <div class="login-screen">
+        <main class="login-card">
+            <div class="login-icon">📡</div>
+            <h1 class="login-title">Bardic Tunes</h1>
+
+            <!-- Entrada -->
+            <form id="join-form">
+                <p id="join-subtitle" class="login-subtitle">Únete a una sala para escuchar su música</p>
+                <input type="text" id="join-code" class="login-input room-code-input" placeholder="Código de la sala..." maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de la sala">
+                <input type="text" id="join-name" class="login-input" placeholder="Tu nombre..." maxlength="30" autocomplete="nickname" aria-label="Tu nombre">
+                <button type="submit" id="btn-join" class="btn-login">Entrar en la sala</button>
+                <div id="join-error" class="login-error hidden" role="alert"></div>
+            </form>
+
+            <!-- Escuchando -->
+            <div id="room-view" class="hidden">
+                <p class="login-subtitle">Sala de <strong id="room-host"></strong></p>
+                <div class="room-now" aria-live="polite">
+                    <div id="room-title" class="room-now-title"></div>
+                    <div id="room-status" class="room-now-status"></div>
+                </div>
+                <button id="btn-unlock" class="btn-login hidden">🔊 Toca para activar el sonido</button>
+                <label class="room-volume">
+                    <span>🎵 Música</span>
+                    <input type="range" id="room-music-volume" class="volume-slider" min="0" max="100">
+                </label>
+                <label class="room-volume">
+                    <span>💥 Efectos</span>
+                    <input type="range" id="room-sfx-volume" class="volume-slider" min="0" max="100">
+                </label>
+                <button id="btn-leave" class="btn-login-link">Salir de la sala</button>
+            </div>
+        </main>
+    </div>
+
+    <script src="/js/roomListener.js"></script>
+    <script src="/js/sala.js"></script>
+</body>
+</html>
