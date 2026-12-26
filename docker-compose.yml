@@ -31,7 +31,7 @@ services:
       - JWT_SECRET=CAMBIA_ESTO_POR_UNA_CLAVE_SECRETA_LARGA_Y_ALEATORIA
       # Usuarios (separados por coma) que pueden publicar el contenido de ejemplo para todos.
       # ⚠️ Registra la cuenta ANTES de ponerla aquí: quien registre ese nombre será admin.
-      - ADMIN_USERS=
+      - ADMIN_USERS=admin
     x-casaos:
       ports:
         - container: "3000"
