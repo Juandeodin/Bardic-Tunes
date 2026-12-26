@@ -1,5 +1,5 @@
 /**
- * Playlist - Gestión de la lista de reproducción
+ * Playlist - Gestión de la cola de reproducción
  * Maneja la cola de canciones, modos de reproducción y navegación
  */
 class Playlist {
@@ -36,9 +36,9 @@ class Playlist {
     }
     
     /**
-     * Añade pistas a la playlist
+     * Añade pistas a la cola
      * @param {Array} tracks - Array de objetos track
-     * @param {boolean} replace - Si true, reemplaza la playlist; si false, añade
+     * @param {boolean} replace - Si true, reemplaza la cola; si false, añade
      */
     addTracks(tracks, replace = true) {
         if (replace) {
@@ -61,7 +61,7 @@ class Playlist {
     }
     
     /**
-     * Añade una única pista a la playlist
+     * Añade una única pista a la cola
      * @param {Object} track - Objeto track
      * @returns {boolean} true si se añadió, false si ya existía
      */
@@ -84,7 +84,7 @@ class Playlist {
     }
     
     /**
-     * Comprueba si una pista está en la playlist
+     * Comprueba si una pista está en la cola
      * @param {string} path - Ruta del archivo
      * @returns {boolean}
      */
@@ -112,7 +112,7 @@ class Playlist {
     }
     
     /**
-     * Limpia la playlist
+     * Limpia la cola
      */
     clear() {
         this.tracks = [];

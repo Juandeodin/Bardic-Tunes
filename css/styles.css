@@ -24,6 +24,7 @@
     --text-secondary: #a8a5a0;
     --text-muted: #6b6865;
     --success: #4a7c59;
+    --success-light: #9fd6b0;
     --danger: #8b3a3a;
     --font-title: 'Cinzel', serif;
     --font-body: 'Crimson Text', serif;
@@ -108,7 +109,7 @@ body {
 }
 
 /* ============================================
-   SIDEBAR DE PARTIDAS
+   SIDEBAR DE PLAYLISTS
    ============================================ */
 
 .campaigns-sidebar {
@@ -160,6 +161,8 @@ body {
     padding: var(--spacing-xs);
 }
 
+.btn-fantasy.btn-example { justify-content: center; margin: var(--spacing-sm); white-space: normal; text-align: center; line-height: 1.3; }
+
 .campaigns-empty {
     display: flex;
     flex-direction: column;
@@ -182,6 +185,15 @@ body {
 
 .campaign-item:hover { background: var(--bg-light); }
 
+/* Playlists añadidas desde el contenido de ejemplo: en verde */
+.campaign-item.from-example {
+    background: rgba(74, 124, 89, 0.18);
+    border-left: 3px solid var(--success);
+}
+.campaign-item.from-example:hover { background: rgba(74, 124, 89, 0.32); }
+.campaign-item.from-example.active { background: rgba(74, 124, 89, 0.45); border-left-color: var(--success-light); }
+.campaign-item.from-example .campaign-item-name { color: var(--success-light); }
+
 .campaign-item.dragging {
     opacity: 0.4;
 }
@@ -201,7 +213,7 @@ body {
 .campaign-item.drag-over-top::before { top: -1px; }
 .campaign-item.drag-over-bottom::after { bottom: -1px; }
 
-/* Partida como destino al arrastrar canciones desde la biblioteca */
+/* Playlist como destino al arrastrar canciones desde la biblioteca */
 .campaign-item.drop-target {
     background: rgba(201, 162, 39, 0.18);
     outline: 2px solid var(--gold);

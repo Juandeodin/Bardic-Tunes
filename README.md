@@ -16,9 +16,10 @@
 - 🎚️ **Control de volumen**: Slider de volumen con botón de mute
 - 🔁 **Modo loop**: Repite tu canción favorita indefinidamente
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
-- ⚔️ **Pasar canciones entre partidas**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra partida de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
+- ⚔️ **Pasar canciones entre playlists**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra playlist de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)
 - 💥 **Efectos de sonido**: Tablero de efectos (soundboard) para lanzar sonidos encima de la música, con bucles de ambiente y volumen por efecto
+- ✨ **Contenido de ejemplo**: Un administrador puede publicar playlists etiquetadas y efectos ya ordenados para todos los usuarios
 - ⚙️ **Persistencia**: Guarda tus preferencias (volumen, modo, etc.) automáticamente
 - ⌨️ **Atajos de teclado**: Control rápido sin usar el ratón
 - 🎨 **Tema fantasía oscura**: Interfaz inmersiva inspirada en ambientes medievales
@@ -87,7 +88,7 @@ const MUSIC_CONFIG = {
 
 ### Efectos de sonido
 
-Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd>E</kbd>); la música y los efectos siguen sonando en ambas vistas. Para empezar, añade audios con **Añadir efectos** o soltándolos sobre el tablero. El tablero es común a todas tus partidas.
+Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd>E</kbd>); la música y los efectos siguen sonando en ambas vistas. Para empezar, añade audios con **Añadir efectos** o soltándolos sobre el tablero. El tablero es común a todas tus playlists.
 
 - **Clic**: lanza el efecto; varios clics se superponen
 - **⋯**: cambia nombre, icono y volumen, activa el **bucle** o borra el efecto
@@ -99,6 +100,18 @@ Cambia entre canciones y efectos con el botón **💥 Efectos** (o la tecla <kbd
 - **Arrastrar**: reordena los botones
 
 > Algunos MP3 dejan un pequeño silencio al repetirse. Para bucles limpios, usa OGG o WAV.
+
+### Contenido de ejemplo
+
+Un administrador puede ofrecer a todo el mundo playlists y efectos ya preparados:
+
+1. **Registra** una cuenta dedicada para ello (se publica todo lo que contenga)
+2. Arranca el servidor con esa cuenta en `ADMIN_USERS` (varias, separadas por coma) y un `JWT_SECRET` propio
+3. Entra con ella, prepara playlists, etiquetas, descripciones y efectos, y pulsa **📜 Publicar ejemplo**
+
+Las cuentas nuevas empiezan con una copia. Las que ya existían la añaden con **🎁 Añadir playlists y efectos de ejemplo**, que solo incorpora lo que falte y también sirve para recuperar lo borrado. Cada copia es del usuario: puede cambiarla sin afectar a nadie, y volver a publicar no la modifica. Para recibir la versión nueva de una playlist, elimina la tuya y vuelve a añadir el ejemplo.
+
+> ⚠️ Registra la cuenta **antes** de ponerla en `ADMIN_USERS`: quien registre ese nombre será administrador. No uses el `JWT_SECRET` de muestra, porque permitiría falsificar su sesión.
 
 ### Atajos de teclado
 

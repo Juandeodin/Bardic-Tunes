@@ -59,31 +59,32 @@
             </div>
         </header>
 
-        <!-- Cuerpo: sidebar de partidas + biblioteca -->
+        <!-- Cuerpo: sidebar de playlists + biblioteca -->
         <div class="app-body">
 
-            <!-- Sidebar izquierda: partidas -->
+            <!-- Sidebar izquierda: playlists -->
             <aside class="campaigns-sidebar">
                 <div class="sidebar-header">
-                    <h2 class="sidebar-title">⚔️ Partidas</h2>
-                    <button id="btn-new-campaign" class="btn-new-campaign" title="Crear nueva partida">＋</button>
+                    <h2 class="sidebar-title">⚔️ Playlists</h2>
+                    <button id="btn-new-campaign" class="btn-new-campaign" title="Crear nueva playlist">＋</button>
                 </div>
                 <ul id="campaigns-list" class="campaigns-list">
                     <li class="campaigns-empty">
-                        <span>Sin partidas</span>
-                        <span class="hint">Crea tu primera partida</span>
+                        <span>Sin playlists</span>
+                        <span class="hint">Crea tu primera playlist</span>
                     </li>
                 </ul>
+                <button id="btn-example" class="btn-fantasy btn-example hidden"></button>
             </aside>
 
             <!-- Área principal: biblioteca de canciones -->
             <main class="library-main">
                 <div class="library-header">
                     <div class="library-title-row">
-                        <h2 id="campaign-title" class="campaign-title">Selecciona una partida</h2>
+                        <h2 id="campaign-title" class="campaign-title">Selecciona una playlist</h2>
                         <div class="library-actions">
                             <input type="text" id="search-input" class="search-input" placeholder="🔍 Buscar canción..." disabled>
-                            <button id="btn-add-songs" class="btn-fantasy btn-add-songs" disabled title="Añadir canciones a esta partida">
+                            <button id="btn-add-songs" class="btn-fantasy btn-add-songs" disabled title="Añadir canciones a esta playlist">
                                 <span class="btn-icon">📂</span>
                                 <span class="btn-text">Añadir Canciones</span>
                             </button>
@@ -102,8 +103,8 @@
                 <div id="song-library" class="song-library">
                     <div class="library-empty-state">
                         <span class="empty-icon">⚔️</span>
-                        <p>Sin partida activa</p>
-                        <p class="hint">Crea o selecciona una partida en el panel izquierdo</p>
+                        <p>Sin playlist activa</p>
+                        <p class="hint">Crea o selecciona una playlist en el panel izquierdo</p>
                     </div>
                 </div>
             </main>
@@ -234,7 +235,7 @@
                     </button>
                     <input type="file" id="modal-folder-input" webkitdirectory multiple hidden accept="audio/*">
                     <input type="file" id="modal-files-input" multiple hidden accept="audio/*">
-                    <span class="modal-hint" id="modal-hint">Tus canciones se guardan en «Mis canciones importadas». Usa ➕ para añadirlas a la partida activa.</span>
+                    <span class="modal-hint" id="modal-hint">Tus canciones se guardan en «Mis canciones importadas». Usa ➕ para añadirlas a la playlist activa.</span>
                 </div>
                 <div id="modal-file-tree" class="file-tree modal-file-tree"></div>
             </div>

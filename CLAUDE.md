@@ -16,7 +16,7 @@ JWT_SECRET=... npm start   # set a stable secret so tokens survive restarts
 
 There is **no build, lint, or test setup** — `npm start` is the only script, and it just runs `node server.js`. The frontend `js/*.js` files are loaded directly via `<script>` tags in `index.html`; editing them takes effect on browser refresh (no bundler).
 
-Docker: image `ghcr.io/juandeodin/bardic-tunes`, deployed via `docker-compose.yml` (targets CasaOS). Music is bind-mounted read-only at `/app/music`; user data lives in the `bardic_data` named volume at `/app/data`. Set `JWT_SECRET` and `MUSIC_FOLDERS` env vars in production.
+Docker: image `ghcr.io/juandeodin/bardic-tunes`, deployed via `docker-compose.yml` (targets CasaOS). Music is bind-mounted read-only at `/app/music`; user data lives in the `bardic_data` named volume at `/app/data`. Set `JWT_SECRET` and `MUSIC_FOLDERS` env vars in production (`ADMIN_USERS` is optional).
 
 ## Architecture
 
@@ -25,6 +25,7 @@ Express app on port 3000. Responsibilities:
 - **Auth**: `POST /api/auth/register`, `POST /api/auth/login` — bcrypt hashes + JWT (7-day expiry). `JWT_SECRET` from env, else a random per-boot secret (tokens then die on restart).
 - **Per-user data**: `GET`/`PUT /api/campaigns` — gated by `verifyToken()` (Bearer header). Each user's campaigns are stored as a single JSON file at `data/campaigns/<userId>.json`; users live in `data/users.json`. There is no database.
 - **Uploads**: `POST`/`DELETE /api/upload` store a user's music in `data/uploads/<user>/`; with `?type=sfx` they target the `efectos/` subfolder (soundboard) and never overwrite an existing file. Served at `/user-music`.
+- **Example content**: users listed in `ADMIN_USERS` (comma-separated env var) can `POST /api/example`, which snapshots their whole account into `data/example/example.json` and copies their uploaded audio to `data/example/audio/<hash>.<ext>` (served at `/example-music`; never deleted, since users' copies reference it). `GET /api/example` returns the snapshot, and `CampaignManager.addExample()` clones it into the user's data (on register, or via the sidebar button).
 - **Music scanning**: `GET /api/files?folder=...` scans a folder recursively for supported audio formats; `GET /api/server-config` exposes the `MUSIC_FOLDERS` env var to the client; `GET /api/music-tree` walks `music/`.
 - **Static serving**: `express.static('.')` serves the whole project root. `/data` is explicitly 403'd **before** the static middleware to keep user files private. Absolute configured folders are served via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` when `/api/files` scans an absolute path).
 - Supported audio extensions are defined in `SUPPORTED_FORMATS` in `server.js` (mirror the list in `config.js` / `configManager.js` if you change it).
@@ -49,11 +50,14 @@ Server-side `data/campaigns/<userId>.json`:
 ```
 { activeCampaignId, tutorialSeen, soundEffects: [ { id, name, icon, src, fileName, volume, loop, folderId } ], soundFolders: [ { id, name, parentId } ], campaigns: [ { id, name, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
 ```
+Campaigns and effects cloned from the example content also carry `exampleId` (the original's id): it prevents duplicates when adding it again, and marks effects whose audio is shared, so deleting them must **not** call `DELETE /api/upload`.
+
 `soundEffects` and `soundFolders` are per user (shared by all campaigns). Folders are a purely virtual tree: files stay flat in `efectos/`. `PUT /api/campaigns` whitelists top-level fields: add new ones in `server.js` too or they are silently dropped.
 
 `localStorage` holds only the session token/username and playback prefs (`bardicTunes_volume`, `bardicTunes_playbackMode`, `bardicTunes_loop`, `bardicTunes_sfxVolume`, `bardicTunes_sfxPanelOpen`, `bardicTunes_sfxFolder`). Campaign data is **not** in localStorage despite older docs — it moved server-side.
 
 ## Conventions
+- **Naming**: what the user sees as a "playlist" is a `campaign` in code, API, CSS and stored data (it used to be called "partida"). The `Playlist` class is the playback queue, shown as "cola". Never say "partida" or "campaña" in the UI for it.
 - Vanilla JS only, ES6+ classes, no frameworks or dependencies on the frontend. Each class file ends with `window.ClassName = ClassName`.
 - Keep the dark-fantasy visual theme (CSS variables in `css/styles.css`; Cinzel/Crimson Text fonts).
 - All user-facing HTML strings are built by string concatenation in `app.js`; user-supplied text must go through `escapeHtml()`.

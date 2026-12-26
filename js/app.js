@@ -1,6 +1,6 @@
 ﻿/**
  * App.js - Controlador principal de Bardic Tunes (v2)
- * Nueva arquitectura: partidas + biblioteca + player bar con cola
+ * Nueva arquitectura: playlists + biblioteca + player bar con cola
  */
 
 // ============================================
@@ -14,29 +14,29 @@ const TUTORIAL_STEPS = [
     },
     {
         icon: '⚔️',
-        title: 'Tus Partidas',
-        text: 'Cada partida guarda su propia biblioteca de canciones. Pulsa el botón <strong>＋</strong> para crear una nueva y escribe su nombre. Cambia de una a otra con un clic.<br><span class="tutorial-hint">Arrastra canciones de la biblioteca hasta otra partida para copiarlas ahí (con <strong>Shift</strong>, las mueve).</span>',
+        title: 'Tus Playlists',
+        text: 'Cada playlist guarda su propia biblioteca de canciones. Pulsa el botón <strong>＋</strong> para crear una nueva y escribe su nombre. Cambia de una a otra con un clic.<br><span class="tutorial-hint">Arrastra canciones de la biblioteca hasta otra playlist para copiarlas ahí (con <strong>Shift</strong>, las mueve).</span>',
         target: '.campaigns-sidebar',
         placement: 'right'
     },
     {
         icon: '📂',
         title: 'Añade Canciones',
-        text: 'Importa música desde las carpetas de tu ordenador. Las canciones se guardan en la <strong>partida activa</strong>, con su descripción y etiquetas.',
+        text: 'Importa música desde las carpetas de tu ordenador. Las canciones se guardan en la <strong>playlist activa</strong>, con su descripción y etiquetas.',
         target: '#btn-add-songs',
         placement: 'below'
     },
     {
         icon: '🎵',
         title: 'La Biblioteca',
-        text: 'Aquí ves las canciones de la partida. <strong>Doble clic</strong> para reproducir, edita la descripción en línea y organízalas con <strong>etiquetas</strong>. Usa <strong>Ctrl</strong> o <strong>Shift</strong> + clic para seleccionar varias y aplicar acciones en lote.',
+        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, edita la descripción en línea y organízalas con <strong>etiquetas</strong>. Usa <strong>Ctrl</strong> o <strong>Shift</strong> + clic para seleccionar varias y aplicar acciones en lote.',
         target: '#song-library',
         placement: 'above'
     },
     {
         icon: '💥',
         title: 'Efectos de Sonido',
-        text: 'Abre el tablero con este botón o con la tecla <strong>E</strong> y lanza espadas, puertas o truenos <strong>encima de la música</strong>. Con <strong>⋯</strong> cambias nombre, icono y volumen, o activas el <strong>bucle</strong> para ambientes como la lluvia.<br><span class="tutorial-hint">El tablero es el mismo en todas tus partidas.</span>',
+        text: 'Abre el tablero con este botón o con la tecla <strong>E</strong> y lanza espadas, puertas o truenos <strong>encima de la música</strong>. Con <strong>⋯</strong> cambias nombre, icono y volumen, o activas el <strong>bucle</strong> para ambientes como la lluvia.<br><span class="tutorial-hint">El tablero es el mismo en todas tus playlists.</span>',
         target: '#btn-sfx',
         placement: 'below'
     },
@@ -78,7 +78,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '✨',
         title: '¡Listo para la aventura!',
-        text: 'Crea tu primera partida, añade música y que las melodías acompañen tus sesiones.<br><span class="tutorial-hint">🎲 ¡Tirad iniciativa!</span>'
+        text: 'Crea tu primera playlist, añade música y que las melodías acompañen tus sesiones.<br><span class="tutorial-hint">🎲 ¡Tirad iniciativa!</span>'
     }
 ];
 
@@ -106,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const el = {
         btnNewCampaign:  document.getElementById('btn-new-campaign'),
         campaignsList:   document.getElementById('campaigns-list'),
+        btnExample:      document.getElementById('btn-example'),
         campaignTitle:   document.getElementById('campaign-title'),
         libraryStats:    document.getElementById('library-stats'),
         searchInput:     document.getElementById('search-input'),
@@ -209,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // ============================================
-    // CALLBACKS DE PLAYLIST
+    // CALLBACKS DE LA COLA
     // ============================================
     playlist.onTrackChange = (track) => {
         const playable = getPlayableTrack(track);
@@ -230,7 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // ============================================
-    // FUNCIONES: PARTIDAS
+    // FUNCIONES: PLAYLISTS
     // ============================================
 
     function renderCampaignsSidebar() {
@@ -238,13 +239,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const activeId  = campaignMgr.activeCampaignId;
 
         if (campaigns.length === 0) {
-            el.campaignsList.innerHTML = '<li class="campaigns-empty"><span>Sin partidas</span><span class="hint">Pulsa ＋ para crear una</span></li>';
+            el.campaignsList.innerHTML = '<li class="campaigns-empty"><span>Sin playlists</span><span class="hint">Pulsa ＋ para crear una</span></li>';
             return;
         }
 
         el.campaignsList.innerHTML = campaigns.map(c => {
             const isActive = c.id === activeId;
-            return '<li class="campaign-item ' + (isActive ? 'active' : '') + '" data-id="' + c.id + '" draggable="true">' +
+            return '<li class="campaign-item ' + (isActive ? 'active' : '') + (c.exampleId ? ' from-example' : '') + '" data-id="' + c.id + '" draggable="true">' +
                 '<div class="campaign-item-inner">' +
                 '<span class="campaign-item-name" title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + '</span>' +
                 '<div class="campaign-item-actions">' +
@@ -259,7 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
             item.addEventListener('click', (e) => {
                 if (e.target.closest('.campaign-item-actions')) return;
                 if (e.target.contentEditable === 'true') return;
-                setSfxPanelOpen(false);   // elegir partida = querer ver sus canciones
+                setSfxPanelOpen(false);   // elegir playlist = querer ver sus canciones
                 switchCampaign(item.dataset.id);
             });
         });
@@ -272,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const c = campaignMgr.getCampaignById(btn.dataset.id);
-                if (c && confirm('¿Eliminar la partida "' + c.name + '"? Se borrarán sus canciones guardadas.')) {
+                if (c && confirm('¿Eliminar la playlist "' + c.name + '"? Se borrarán sus canciones guardadas.')) {
                     campaignMgr.deleteCampaign(btn.dataset.id);
                     renderCampaignsSidebar();
                     renderLibrary();
@@ -280,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
-        // Reordenar partidas arrastrando · y recibir canciones de la biblioteca
+        // Reordenar playlists arrastrando · y recibir canciones de la biblioteca
         let draggedId = null;
         el.campaignsList.querySelectorAll('.campaign-item').forEach(item => {
             item.addEventListener('dragstart', (e) => {
@@ -296,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             item.addEventListener('dragover', (e) => {
-                // Canciones arrastradas desde la biblioteca: la partida es zona de drop
+                // Canciones arrastradas desde la biblioteca: la playlist es zona de drop
                 if (isTrackDrag(e)) {
                     const active = campaignMgr.getActiveCampaign();
                     if (!active || item.dataset.id === active.id) return; // no se suelta sobre sí misma
@@ -321,7 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             item.addEventListener('drop', (e) => {
-                // Canciones soltadas sobre otra partida: copiar (o mover con Shift)
+                // Canciones soltadas sobre otra playlist: copiar (o mover con Shift)
                 if (isTrackDrag(e)) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -351,14 +352,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return e.dataTransfer.types.includes('application/bardic-tracks');
     }
 
-    // Quita los resaltes de drop de todas las partidas de la barra lateral
+    // Quita los resaltes de drop de todas las playlists de la barra lateral
     function clearCampaignDropMarks() {
         el.campaignsList.querySelectorAll('.campaign-item').forEach(function(i) {
             i.classList.remove('drag-over-top', 'drag-over-bottom', 'drop-target', 'drop-move');
         });
     }
 
-    // Pasa las canciones arrastradas a otra partida: copia, o mueve si se suelta con Shift
+    // Pasa las canciones arrastradas a otra playlist: copia, o mueve si se suelta con Shift
     function dropTracksOnCampaign(targetId, e) {
         var source = campaignMgr.getActiveCampaign();
         var target = campaignMgr.getCampaignById(targetId);
@@ -386,14 +387,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         renderCampaignsSidebar();
         renderLibrary();
-        // El ✅/➕ del explorador depende de la partida activa: al mover cambia
+        // El ✅/➕ del explorador depende de la playlist activa: al mover cambia
         if (fileExplorer) fileExplorer.render();
 
         var verbo = move ? 'movida' : 'copiada';
         var msg;
         if (added === 0) {
             msg = move
-                ? 'Ya estaban en «' + target.name + '» (quitadas de esta partida)'
+                ? 'Ya estaban en «' + target.name + '» (quitadas de esta playlist)'
                 : 'Ya estaban en «' + target.name + '»';
         } else {
             msg = added + ' canción' + (added !== 1 ? 'es ' + verbo + 's' : ' ' + verbo) +
@@ -404,8 +405,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function switchCampaign(id) {
         campaignMgr.setActiveCampaign(id);
-        // La cola NO se vacía: las canciones añadidas desde otras partidas
-        // se mantienen en la cola al cambiar de partida.
+        // La cola NO se vacía: las canciones añadidas desde otras playlists
+        // se mantienen en la cola al cambiar de playlist.
         activeTagFilters.clear();
         selectedPaths.clear();
         lastClickedPath = null;
@@ -431,7 +432,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const save = () => {
             item.contentEditable = 'false';
             const name = item.textContent.trim();
-            campaignMgr.renameCampaign(id, name || 'Partida sin nombre');
+            campaignMgr.renameCampaign(id, name || 'Playlist sin nombre');
             renderCampaignsSidebar();
             if (campaignMgr.activeCampaignId === id) {
                 el.campaignTitle.textContent = campaignMgr.getActiveCampaign()?.name || '';
@@ -457,17 +458,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const campaign = campaignMgr.getActiveCampaign();
 
         if (!campaign) {
-            el.campaignTitle.textContent = 'Selecciona una partida';
+            el.campaignTitle.textContent = 'Selecciona una playlist';
             el.libraryStats.textContent  = '';
             el.searchInput.disabled      = true;
             el.btnAddSongs.disabled      = true;
-            el.songLibrary.innerHTML     = '<div class="library-empty-state"><span class="empty-icon">⚔️</span><p>Sin partida activa</p><p class="hint">Crea o selecciona una partida en el panel izquierdo</p></div>';
+            el.songLibrary.innerHTML     = '<div class="library-empty-state"><span class="empty-icon">⚔️</span><p>Sin playlist activa</p><p class="hint">Crea o selecciona una playlist en el panel izquierdo</p></div>';
             selectedPaths.clear();
             renderSelectionBar();
             return;
         }
 
-        // Eliminar de la selección las rutas que ya no existan en la partida
+        // Eliminar de la selección las rutas que ya no existan en la playlist
         const validPaths = new Set(campaign.tracks.map(function(t) { return t.path; }));
         Array.from(selectedPaths).forEach(function(p) { if (!validPaths.has(p)) selectedPaths.delete(p); });
         renderSelectionBar();
@@ -498,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : campaign.tracks.length + ' canciones';
 
         if (campaign.tracks.length === 0) {
-            el.songLibrary.innerHTML = '<div class="library-empty-state"><span class="empty-icon">🎵</span><p>Esta partida no tiene canciones</p><p class="hint">Pulsa "Añadir Canciones" para importar desde tus carpetas</p></div>';
+            el.songLibrary.innerHTML = '<div class="library-empty-state"><span class="empty-icon">🎵</span><p>Esta playlist no tiene canciones</p><p class="hint">Pulsa "Añadir Canciones" para importar desde tus carpetas</p></div>';
             return;
         }
 
@@ -550,7 +551,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 'spellcheck="false">' + descVal + '</div></td>' +
                 '<td><div class="song-actions">' +
                 '<button class="btn-song-action btn-add-queue" data-path="' + escapeHtml(track.path) + '" title="' + (inQueue ? 'Ya en la cola' : 'Añadir a la cola') + '">' + (inQueue ? '🎶' : '➕') + '</button>' +
-                '<button class="btn-song-action btn-remove-song" data-path="' + escapeHtml(track.path) + '" title="Quitar de la partida">🗑️</button>' +
+                '<button class="btn-song-action btn-remove-song" data-path="' + escapeHtml(track.path) + '" title="Quitar de la playlist">🗑️</button>' +
                 '</div></td>' +
                 '</tr>';
         });
@@ -613,7 +614,7 @@ document.addEventListener('DOMContentLoaded', () => {
         var canReorder = !el.searchInput.value.trim() && activeTagFilters.size === 0;
         var draggedPath = null;
 
-        // Drag desde biblioteca hacia cola (y, sin filtro, para reordenar dentro de la partida)
+        // Drag desde biblioteca hacia cola (y, sin filtro, para reordenar dentro de la playlist)
         tbody.querySelectorAll('.song-row').forEach(function(row) {
             row.addEventListener('dragstart', function(e) {
                 draggedPath = row.dataset.path;
@@ -626,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 e.dataTransfer.setData('application/bardic-track', row.dataset.path);
                 e.dataTransfer.setData('application/bardic-tracks', JSON.stringify(paths));
-                // 'move' para reordenar en la biblioteca y para pasar a otra partida con Shift;
+                // 'move' para reordenar en la biblioteca y para pasar a otra playlist con Shift;
                 // la cola lo trata como copia igualmente
                 e.dataTransfer.effectAllowed = 'copyMove';
                 row.classList.add('dragging-row');
@@ -636,7 +637,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 tbody.querySelectorAll('.song-row').forEach(function(r) {
                     r.classList.remove('drag-over-top', 'drag-over-bottom');
                 });
-                // Por si se soltó fuera de una partida y quedó el resalte pegado
+                // Por si se soltó fuera de una playlist y quedó el resalte pegado
                 clearCampaignDropMarks();
                 draggedPath = null;
             });
@@ -721,7 +722,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
-        // Botón eliminar de partida
+        // Botón eliminar de playlist
         tbody.querySelectorAll('.btn-remove-song').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
                 e.stopPropagation();
@@ -808,7 +809,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!campaign) return;
         var count = selectedPaths.size;
         if (count === 0) return;
-        if (!confirm('¿Eliminar ' + count + ' canción(es) de la partida? También se quitarán de la cola.')) return;
+        if (!confirm('¿Eliminar ' + count + ' canción(es) de la playlist? También se quitarán de la cola.')) return;
         Array.from(selectedPaths).forEach(function(path) {
             campaignMgr.removeTrack(campaign.id, path);
             playlist.removeTrackByPath(path);
@@ -1352,10 +1353,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Borra permanentemente un fichero importado: del servidor, del explorador
-    // y de todas las partidas que lo referencien.
+    // y de todas las playlists que lo referencien.
     function deleteImportedTrack(track) {
         if (!confirm('¿Borrar «' + (track.displayName || track.name) + '» de tu música importada? '
-            + 'Se quitará también de las partidas que la usen.')) return;
+            + 'Se quitará también de las playlists que la usen.')) return;
 
         // Si es la que está sonando en la preescucha, pararla antes de borrarla
         if (previewPath === track.path) stopPreview();
@@ -1366,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', () => {
         })
             .then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
             .then(function() {
-                // Quitar de todas las partidas
+                // Quitar de todas las playlists
                 campaignMgr.getCampaigns().forEach(function(c) {
                     campaignMgr.removeTrack(c.id, track.path);
                 });
@@ -1384,7 +1385,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ============================================
     // Audio propio, independiente del reproductor principal: no se usa AudioPlayer
     // porque esa clase comparte las claves de localStorage (volumen/mute/loop) y
-    // escribe objectUrl dentro del track, lo que pisaría al player de la partida.
+    // escribe objectUrl dentro del track, lo que pisaría al player de la playlist.
 
     var previewAudio     = new Audio();
     var previewPath      = null;   // path del fichero en preescucha
@@ -2102,6 +2103,8 @@ document.addEventListener('DOMContentLoaded', () => {
         var deleted = [];
         await Promise.all(effects.map(async function(effect) {
             soundboard.stop(effect.id, true);
+            // El audio de los efectos de ejemplo es de todos: solo se quita del tablero
+            if (effect.exampleId) { deleted.push(effect.id); return; }
             try {
                 var r = await fetch('/api/upload?type=sfx&file=' + encodeURIComponent(effect.fileName), {
                     method:  'DELETE',
@@ -2219,14 +2222,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ============================================
-    // NUEVA PARTIDA
+    // NUEVA PLAYLIST
     // ============================================
 
     el.btnNewCampaign.addEventListener('click', function() {
         setSfxPanelOpen(false);
-        var c = campaignMgr.createCampaign('Nueva Partida');
+        var c = campaignMgr.createCampaign('Nueva Playlist');
         campaignMgr.setActiveCampaign(c.id);
-        // Se conserva la cola actual al crear una nueva partida.
+        // Se conserva la cola actual al crear una nueva playlist.
         selectedPaths.clear();
         lastClickedPath = null;
         renderCampaignsSidebar();
@@ -2234,6 +2237,71 @@ document.addEventListener('DOMContentLoaded', () => {
         renderQueue();
         // Entrar inmediatamente en modo rename para que el usuario escriba el nombre
         startRename(c.id);
+    });
+
+    // ============================================
+    // CONTENIDO DE EJEMPLO
+    // ============================================
+
+    // El admin publica lo que tiene en su cuenta; el resto añade una copia a la suya
+    function renderExampleButton() {
+        el.btnExample.classList.toggle('hidden', !campaignMgr.isAdmin && !campaignMgr.hasExample);
+        el.btnExample.textContent = campaignMgr.isAdmin ? '📜 Publicar ejemplo' : '🎁 Añadir playlists y efectos de ejemplo';
+        el.btnExample.title = campaignMgr.isAdmin
+            ? 'Ofrecer a todos los usuarios una copia de tus playlists y efectos'
+            : 'Añadir a tu cuenta las playlists y efectos de ejemplo que te falten';
+    }
+
+    async function requestExample(method) {
+        var res = await fetch('/api/example', {
+            method:  method,
+            headers: { 'Authorization': 'Bearer ' + userMgr.getToken() }
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+        return data;
+    }
+
+    function countText(n, singular, plural) {
+        return n + ' ' + (n === 1 ? singular : plural);
+    }
+
+    async function publishExample() {
+        var what = countText(campaignMgr.getCampaigns().length, 'playlist', 'playlists') + ' y ' +
+            countText(campaignMgr.getSoundEffects().length, 'efecto', 'efectos');
+        if (!confirm('¿Publicar como ejemplo todo lo que hay en tu cuenta (' + what + ')? ' +
+            'Sustituye al ejemplo anterior y estará disponible para todos los usuarios.')) return;
+
+        await campaignMgr.save();   // el servidor publica lo último guardado
+        var r = await requestExample('POST');
+        showToast('Ejemplo publicado: ' + countText(r.campaigns, 'playlist', 'playlists') + ', ' +
+            countText(r.tracks, 'canción', 'canciones') + ' y ' + countText(r.soundEffects, 'efecto', 'efectos') +
+            (r.skipped > 0 ? '. Omitidos por no encontrar el audio: ' + r.skipped : ''));
+    }
+
+    async function addExample() {
+        var added = campaignMgr.addExample(await requestExample('GET'));
+        renderCampaignsSidebar();
+        renderLibrary();
+        closeSfxEditor();
+        renderSfxPanel();
+        showToast(added.campaigns + added.soundEffects === 0
+            ? 'Ya tienes todo el contenido de ejemplo'
+            : 'Añadido: ' + countText(added.campaigns, 'playlist', 'playlists') + ' y ' +
+              countText(added.soundEffects, 'efecto', 'efectos'));
+    }
+
+    el.btnExample.addEventListener('click', async function() {
+        el.btnExample.disabled = true;
+        try {
+            if (campaignMgr.isAdmin) await publishExample();
+            else await addExample();
+        } catch (e) {
+            console.error('Error con el contenido de ejemplo:', e);
+            showToast(campaignMgr.isAdmin ? 'No se pudo publicar el ejemplo' : 'No se pudo añadir el ejemplo');
+        } finally {
+            el.btnExample.disabled = false;
+        }
     });
 
     el.searchInput.addEventListener('input', renderLibrary);
@@ -2549,6 +2617,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 await userMgr.register(username, password);
                 campaignMgr.setToken(userMgr.getToken());
                 await campaignMgr.load();
+                // Una cuenta nueva empieza con el contenido de ejemplo. Si falla, queda el botón.
+                if (campaignMgr.hasExample && !campaignMgr.isAdmin) {
+                    try { campaignMgr.addExample(await requestExample('GET')); }
+                    catch (e) { console.error('No se pudo añadir el contenido de ejemplo:', e); }
+                }
                 hideLoginScreen();
                 startApp();
             } catch (err) {
@@ -2581,6 +2654,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (savedLoop === 'true') el.btnLoop.classList.add('active');
 
         initFileExplorer();
+        renderExampleButton();
         renderCampaignsSidebar();
         renderLibrary();
         renderQueue();

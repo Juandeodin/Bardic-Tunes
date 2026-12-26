@@ -28,6 +28,16 @@ const CAMPAIGNS_DIR = path.join(DATA_DIR, 'campaigns');
 const USERS_FILE    = path.join(DATA_DIR, 'users.json');
 // Carpeta donde cada usuario sube su propia música ("Mis canciones importadas")
 const UPLOADS_DIR   = path.join(DATA_DIR, 'uploads');
+// Contenido de ejemplo publicado por un admin: instantánea + una copia de sus audios
+const EXAMPLE_DIR       = path.join(DATA_DIR, 'example');
+const EXAMPLE_FILE      = path.join(EXAMPLE_DIR, 'example.json');
+const EXAMPLE_AUDIO_DIR = path.join(EXAMPLE_DIR, 'audio');
+
+// Usuarios que pueden publicar el contenido de ejemplo (nombres separados por coma)
+const ADMIN_USERS = (process.env.ADMIN_USERS || '')
+    .split(',')
+    .map(n => n.trim().toLowerCase())
+    .filter(Boolean);
 
 if (!fs.existsSync(DATA_DIR))      fs.mkdirSync(DATA_DIR,      { recursive: true });
 if (!fs.existsSync(CAMPAIGNS_DIR)) fs.mkdirSync(CAMPAIGNS_DIR, { recursive: true });
@@ -35,6 +45,9 @@ if (!fs.existsSync(UPLOADS_DIR))   fs.mkdirSync(UPLOADS_DIR,   { recursive: true
 
 // Etiqueta de la carpeta virtual que verá el usuario en Bardic Tunes
 const IMPORTED_FOLDER_LABEL = 'Mis canciones importadas';
+
+// Carpeta que muestran las canciones del contenido de ejemplo
+const EXAMPLE_FOLDER_LABEL = 'Ejemplo';
 
 // Subcarpeta, dentro de las subidas de cada usuario, para los efectos del soundboard
 const SFX_SUBFOLDER = 'efectos';
@@ -73,6 +86,10 @@ function verifyToken(req) {
     const token = authHeader.slice(7);
     try { return jwt.verify(token, JWT_SECRET); }
     catch { return null; }
+}
+
+function isAdmin(payload) {
+    return ADMIN_USERS.includes(String(payload.username || '').toLowerCase());
 }
 
 /**
@@ -150,6 +167,79 @@ function openUniqueFile(dir, fileName) {
     }
 }
 
+// ============================================
+// HELPERS: CONTENIDO DE EJEMPLO
+// ============================================
+
+function readExample() {
+    try { return JSON.parse(fs.readFileSync(EXAMPLE_FILE, 'utf8')); }
+    catch { return { campaigns: [], soundEffects: [], soundFolders: [] }; }
+}
+
+function hasExample() {
+    const { campaigns, soundEffects } = readExample();
+    return campaigns.length > 0 || soundEffects.length > 0;
+}
+
+/**
+ * Prepara un audio para el ejemplo. Los subidos por el admin se copian con su hash
+ * como nombre: las copias de los usuarios sobreviven aunque el admin borre el original,
+ * y volver a publicar no duplica ficheros. La música del servidor ya es común a todos.
+ * @returns {Promise<{src: string, fileName: string|null}|null>} null si el audio no está disponible
+ */
+async function publishAudio(src) {
+    if (!src) return null;
+    if (!src.startsWith('/user-music/')) return { src, fileName: null };
+    try {
+        const file = path.join(UPLOADS_DIR, decodeURIComponent(src.slice('/user-music/'.length)));
+        const ext  = path.extname(file).toLowerCase();
+        if (!file.startsWith(UPLOADS_DIR + path.sep) || !SUPPORTED_FORMATS.includes(ext)) return null;
+
+        const content  = await fs.promises.readFile(file);
+        const fileName = crypto.createHash('sha256').update(content).digest('hex').slice(0, 32) + ext;
+        const dest     = path.join(EXAMPLE_AUDIO_DIR, fileName);
+        if (!fs.existsSync(dest)) {
+            // Temporal + renombrar: nunca queda un audio a medias con el nombre definitivo
+            const tmp = dest + '.' + crypto.randomUUID() + '.tmp';
+            await fs.promises.writeFile(tmp, content);
+            await fs.promises.rename(tmp, dest);
+        }
+        return { src: '/example-music/' + fileName, fileName };
+    } catch (e) {
+        if (e.code === 'ENOENT' || e instanceof URIError) return null;
+        throw e;
+    }
+}
+
+/** Construye la instantánea a partir de los datos del admin. Omite los audios no disponibles. */
+async function buildExample(data) {
+    let skipped = 0;
+
+    const campaigns = [];
+    for (const c of data.campaigns || []) {
+        const tracks = [];
+        for (const t of c.tracks || []) {
+            const audio = await publishAudio(t.src);
+            if (!audio) { skipped++; continue; }
+            // El path de una canción subida solo es único dentro de su usuario
+            const track = audio.fileName
+                ? { ...t, src: audio.src, path: EXAMPLE_FOLDER_LABEL + '/' + audio.fileName, folder: EXAMPLE_FOLDER_LABEL }
+                : t;
+            if (!tracks.some(x => x.path === track.path)) tracks.push(track);
+        }
+        campaigns.push({ id: c.id, name: c.name, tracks, tags: c.tags || [] });
+    }
+
+    const soundEffects = [];
+    for (const s of data.soundEffects || []) {
+        const audio = await publishAudio(s.src);
+        if (!audio) { skipped++; continue; }
+        soundEffects.push({ ...s, src: audio.src, fileName: audio.fileName || s.fileName });
+    }
+
+    return { example: { campaigns, soundEffects, soundFolders: data.soundFolders || [] }, skipped };
+}
+
 // Formatos de audio soportados
 const SUPPORTED_FORMATS = ['.mp3', '.ogg', '.wav', '.flac', '.m4a', '.aac', '.webm'];
 
@@ -165,6 +255,9 @@ app.use(express.json({ limit: '10mb' }));
 // Servir la música subida por los usuarios ("Mis canciones importadas").
 // Va montada en /user-music (no en /data, que está bloqueado más arriba).
 app.use('/user-music', express.static(UPLOADS_DIR));
+
+// Audios del contenido de ejemplo, comunes a todos los usuarios
+app.use('/example-music', express.static(EXAMPLE_AUDIO_DIR));
 
 // Servir archivos estáticos (HTML, CSS, JS, música del proyecto)
 app.use(express.static('.'));
@@ -253,18 +346,18 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 /**
- * DATOS: Obtener partidas del usuario autenticado
+ * DATOS: Obtener playlists del usuario autenticado
  * GET /api/campaigns
  */
 app.get('/api/campaigns', (req, res) => {
     const payload = verifyToken(req);
     if (!payload) return res.status(401).json({ error: 'No autenticado' });
     const safeId = payload.userId.replace(/[^a-z0-9_\-]/gi, '');
-    res.json(readCampaigns(safeId));
+    res.json({ ...readCampaigns(safeId), isAdmin: isAdmin(payload), hasExample: hasExample() });
 });
 
 /**
- * DATOS: Guardar partidas del usuario autenticado
+ * DATOS: Guardar playlists del usuario autenticado
  * PUT /api/campaigns
  */
 app.put('/api/campaigns', (req, res) => {
@@ -284,6 +377,46 @@ app.put('/api/campaigns', (req, res) => {
         soundFolders: Array.isArray(soundFolders) ? soundFolders : (saved.soundFolders || [])
     });
     res.json({ ok: true });
+});
+
+/**
+ * EJEMPLO: Obtener el contenido de ejemplo publicado
+ * GET /api/example → { campaigns, soundEffects, soundFolders }
+ */
+app.get('/api/example', (req, res) => {
+    if (!verifyToken(req)) return res.status(401).json({ error: 'No autenticado' });
+    res.json(readExample());
+});
+
+/**
+ * EJEMPLO: Publicar como ejemplo todo lo guardado en la cuenta del admin
+ * POST /api/example → { campaigns, tracks, soundEffects, skipped } (cantidades)
+ * Reemplaza la publicación anterior; las copias que ya tienen los usuarios no cambian.
+ */
+app.post('/api/example', async (req, res) => {
+    const payload = verifyToken(req);
+    if (!payload) return res.status(401).json({ error: 'No autenticado' });
+    if (!isAdmin(payload)) return res.status(403).json({ error: 'Solo un administrador puede publicar el ejemplo' });
+
+    try {
+        fs.mkdirSync(EXAMPLE_AUDIO_DIR, { recursive: true });
+        const safeId = payload.userId.replace(/[^a-z0-9_\-]/gi, '');
+        const { example, skipped } = await buildExample(readCampaigns(safeId));
+
+        const tmp = EXAMPLE_FILE + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(example));
+        fs.renameSync(tmp, EXAMPLE_FILE);
+
+        res.json({
+            campaigns:    example.campaigns.length,
+            tracks:       example.campaigns.reduce((n, c) => n + c.tracks.length, 0),
+            soundEffects: example.soundEffects.length,
+            skipped
+        });
+    } catch (e) {
+        console.error('Error publicando el ejemplo:', e);
+        res.status(500).json({ error: 'No se pudo publicar el ejemplo' });
+    }
 });
 
 /**

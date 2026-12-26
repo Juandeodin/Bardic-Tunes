@@ -1,14 +1,16 @@
 /**
- * CampaignManager - Gestión de partidas de rol
- * Maneja múltiples partidas, cada una con su propia biblioteca de canciones y descripciones
+ * CampaignManager - Gestión de playlists
+ * Maneja múltiples playlists, cada una con su propia biblioteca de canciones y descripciones
  */
 class CampaignManager {
     constructor() {
         this.campaigns        = [];
         this.activeCampaignId = null;
         this.tutorialSeen     = false;  // ¿este usuario ya completó el tutorial?
-        this.soundEffects     = [];     // soundboard del usuario, común a todas las partidas
+        this.soundEffects     = [];     // soundboard del usuario, común a todas las playlists
         this.soundFolders     = [];     // carpetas del soundboard: [{ id, name, parentId }]
+        this.isAdmin          = false;  // ¿puede publicar el contenido de ejemplo?
+        this.hasExample       = false;  // ¿hay contenido de ejemplo publicado?
         this.token            = null;
         // load() se llama explícitamente desde app.js tras el login
     }
@@ -33,19 +35,22 @@ class CampaignManager {
             this.tutorialSeen     = !!data.tutorialSeen;
             this.soundEffects     = Array.isArray(data.soundEffects) ? data.soundEffects : [];
             this.soundFolders     = Array.isArray(data.soundFolders) ? data.soundFolders : [];
-            // Validar que la campaña activa existe
+            this.isAdmin          = !!data.isAdmin;
+            this.hasExample       = !!data.hasExample;
+            // Validar que la playlist activa existe
             if (this.activeCampaignId && !this.getCampaignById(this.activeCampaignId)) {
                 this.activeCampaignId = this.campaigns.length > 0 ? this.campaigns[0].id : null;
             }
         } catch (e) {
-            console.error('Error cargando partidas:', e);
+            console.error('Error cargando playlists:', e);
             throw e; // relanzar para que app.js detecte fallos de auth
         }
     }
 
     save() {
-        // Fire-and-forget: guarda en segundo plano sin bloquear la UI
-        fetch('/api/campaigns', {
+        // Fire-and-forget: guarda en segundo plano sin bloquear la UI.
+        // Devuelve la promesa por si hace falta esperar (p. ej. antes de publicar).
+        return fetch('/api/campaigns', {
             method:  'PUT',
             headers: {
                 'Content-Type':  'application/json',
@@ -58,7 +63,7 @@ class CampaignManager {
                 soundEffects:     this.soundEffects,
                 soundFolders:     this.soundFolders
             })
-        }).catch(e => console.error('Error guardando partidas:', e));
+        }).catch(e => console.error('Error guardando playlists:', e));
     }
 
     /** Marca el tutorial como completado para este usuario y lo persiste */
@@ -69,13 +74,13 @@ class CampaignManager {
     }
 
     // ============================================
-    // CRUD DE PARTIDAS
+    // CRUD DE PLAYLISTS
     // ============================================
 
     createCampaign(name) {
         const campaign = {
             id: this._generateId(),
-            name: name.trim() || 'Nueva Partida',
+            name: name.trim() || 'Nueva Playlist',
             createdAt: Date.now(),
             tracks: [],
             tags: []
@@ -106,8 +111,8 @@ class CampaignManager {
     }
 
     /**
-     * Reordena una partida moviéndola a una nueva posición en la lista.
-     * @param {string} id      - id de la partida a mover
+     * Reordena una playlist moviéndola a una nueva posición en la lista.
+     * @param {string} id      - id de la playlist a mover
      * @param {number} toIndex - posición destino (0-based) en el array
      */
     reorderCampaign(id, toIndex) {
@@ -145,7 +150,7 @@ class CampaignManager {
     // ============================================
 
     /**
-     * Añade tracks a una partida.
+     * Añade tracks a una playlist.
      * Solo guarda los metadatos serializables (NO el objeto File del navegador).
      * @param {string} campaignId
      * @param {Array} tracks - Array de objetos track del FileExplorer
@@ -177,7 +182,7 @@ class CampaignManager {
     }
 
     /**
-     * Reordena una canción dentro de una partida moviéndola a una nueva posición.
+     * Reordena una canción dentro de una playlist moviéndola a una nueva posición.
      * @param {string} campaignId
      * @param {string} path    - path de la canción a mover
      * @param {number} toIndex - posición destino (0-based) en el array de tracks
@@ -195,12 +200,12 @@ class CampaignManager {
     }
 
     /**
-     * Copia (o mueve) canciones de una partida a otra.
-     * Conserva la descripción, pero NO los tags: los ids de tag son propios de cada partida.
-     * @param {string} fromCampaignId - partida de origen
-     * @param {string} toCampaignId   - partida de destino
+     * Copia (o mueve) canciones de una playlist a otra.
+     * Conserva la descripción, pero NO los tags: los ids de tag son propios de cada playlist.
+     * @param {string} fromCampaignId - playlist de origen
+     * @param {string} toCampaignId   - playlist de destino
      * @param {Array}  paths          - paths de las canciones a pasar
-     * @param {boolean} move          - si true, se quitan de la partida de origen
+     * @param {boolean} move          - si true, se quitan de la playlist de origen
      * @returns {number} canciones realmente añadidas al destino (las repetidas no cuentan)
      */
     transferTracks(fromCampaignId, toCampaignId, paths, move) {
@@ -225,7 +230,7 @@ class CampaignManager {
                     description: track.description || '',
                     src:         track.src || null,
                     extension:   track.extension || '',
-                    tags:        []   // los tags son de cada partida: no viajan
+                    tags:        []   // los tags son de cada playlist: no viajan
                 });
                 added++;
                 changed = true;
@@ -237,7 +242,7 @@ class CampaignManager {
             }
         }
 
-        // Un solo guardado al final: save() manda el blob entero de partidas
+        // Un solo guardado al final: save() manda el blob entero de playlists
         if (changed) this.save();
         return added;
     }
@@ -322,7 +327,7 @@ class CampaignManager {
     }
 
     // ============================================
-    // EFECTOS DE SONIDO (comunes a todas las partidas)
+    // EFECTOS DE SONIDO (comunes a todas las playlists)
     // ============================================
 
     getSoundEffects() {
@@ -472,6 +477,47 @@ class CampaignManager {
         this.soundFolders = this.soundFolders.filter(f => !ids.has(f.id));
         this.soundEffects.forEach(s => { if (ids.has(s.folderId)) s.folderId = folder.parentId || null; });
         this.save();
+    }
+
+    // ============================================
+    // CONTENIDO DE EJEMPLO
+    // ============================================
+
+    /**
+     * Añade una copia propia del contenido de ejemplo publicado por el admin.
+     * `exampleId` recuerda el original: lo que el usuario ya tiene ni se duplica ni se toca.
+     * @param {Object} example - { campaigns, soundEffects, soundFolders } de /api/example
+     * @returns {{campaigns: number, soundEffects: number}} cantidades añadidas
+     */
+    addExample(example) {
+        const isNew = (list, item) => !list.some(x => x.exampleId === item.id);
+
+        const campaigns = example.campaigns.filter(c => isNew(this.campaigns, c)).map(c => ({
+            ...c,
+            id:        this._generateId(),
+            exampleId: c.id,
+            createdAt: Date.now()
+        }));
+        this.campaigns.push(...campaigns);
+        if (!this.activeCampaignId && campaigns.length > 0) this.activeCampaignId = campaigns[0].id;
+
+        // Id de la carpeta propia equivalente a una del ejemplo, creando la ruta que falte
+        const ownFolderId = (id) => {
+            const folder = example.soundFolders.find(f => f.id === id);
+            if (!folder) return null;
+            const parentId = ownFolderId(folder.parentId);
+            return (this._findSubfolder(parentId, folder.name) || this._pushSoundFolder(folder.name, parentId)).id;
+        };
+        const soundEffects = example.soundEffects.filter(s => isNew(this.soundEffects, s)).map(s => ({
+            ...s,
+            id:        this._generateId(),
+            exampleId: s.id,
+            folderId:  ownFolderId(s.folderId)
+        }));
+        this.soundEffects.push(...soundEffects);
+
+        if (campaigns.length > 0 || soundEffects.length > 0) this.save();
+        return { campaigns: campaigns.length, soundEffects: soundEffects.length };
     }
 
     // ============================================
