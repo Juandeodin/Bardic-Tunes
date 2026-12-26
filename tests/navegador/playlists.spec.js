@@ -64,6 +64,39 @@ test('la descripción se edita en la tabla y se guarda', async ({ page, abrirApp
         .toBe('Llegada al pueblo');
 });
 
+test('cada playlist tiene su descripción junto al nombre', async ({ page, abrirApp, usuario }) => {
+    const desc      = page.locator('#campaign-description');
+    const guardadas = async () => (await usuario.get('/api/campaigns')).datos.campaigns.map(c => c.description || '');
+    await abrirApp({ campaigns: [playlist('Taberna', ['a']), playlist('Combate')] });
+    await expect(desc).toHaveValue('');
+
+    // Se guarda al pulsar fuera, también si es en otra playlist
+    await desc.fill('Noches de "posada" <b>');
+    await page.locator('.campaign-item', { hasText: 'Combate' }).click();
+    await expect(desc).toHaveValue('');
+    await expect.poll(guardadas).toEqual(['Noches de "posada" <b>', '']);
+
+    await desc.fill('Emboscadas');
+    await desc.press('Enter');
+    await expect.poll(guardadas).toEqual(['Noches de "posada" <b>', 'Emboscadas']);
+
+    await desc.fill('descartado');
+    await desc.press('Escape');
+    await expect(desc).toHaveValue('Emboscadas');
+
+    await page.reload();
+    await expect(desc).toHaveValue('Emboscadas');
+    const titulo = await page.locator('#campaign-title').boundingBox();
+    const caja   = await desc.boundingBox();
+    expect(caja.x).toBeGreaterThanOrEqual(titulo.x + titulo.width);
+    expect(Math.abs((caja.y + caja.height / 2) - (titulo.y + titulo.height / 2))).toBeLessThan(5);
+});
+
+test('sin playlist activa no hay descripción', async ({ page, abrirApp }) => {
+    await abrirApp();
+    await expect(page.locator('#campaign-description')).toBeHidden();
+});
+
 test('crear un tag desde una canción y filtrar por él', async ({ page, abrirApp }) => {
     await abrirApp({ campaigns: [playlist('Taberna', ['a', 'b'])] });
     await fila(page, 'b').locator('.btn-add-tag').click();

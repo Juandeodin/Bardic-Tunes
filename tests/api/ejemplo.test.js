@@ -15,7 +15,7 @@ async function prepararCuenta() {
     const cancion = (await admin.subir('tema.wav')).datos;
     const efecto  = (await admin.subir('trueno.wav', { sfx: true })).datos;
     await admin.put('/api/campaigns', {
-        campaigns: [{ id: 'c1', name: 'Taberna', tags: [], tracks: [
+        campaigns: [{ id: 'c1', name: 'Taberna', description: 'Noches de posada', tags: [], tracks: [
             { ...cancion, description: 'Entrada', tags: [] },
             { path: 'music/comun.mp3', name: 'comun', src: '/absolute-music/x/comun.mp3', tags: [] },
             { path: 'perdida.wav', name: 'perdida', src: '/user-music/Admin/no-existe.wav', tags: [] }
@@ -40,6 +40,7 @@ test('publicar ofrece a todos las playlists, efectos y carpetas del admin', asyn
     assert.equal((await usuario.get('/api/campaigns')).datos.hasExample, true);
     const { datos } = await usuario.get('/api/example');
     assert.equal(datos.campaigns[0].name, 'Taberna');
+    assert.equal(datos.campaigns[0].description, 'Noches de posada');
     assert.equal(datos.campaigns[0].tracks[0].description, 'Entrada');
     assert.equal(datos.campaigns[0].tracks[1].src, '/absolute-music/x/comun.mp3');
     assert.deepEqual(datos.soundFolders, [{ id: 'f1', name: 'Clima', parentId: null }]);

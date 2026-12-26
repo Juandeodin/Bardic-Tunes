@@ -335,6 +335,31 @@ body {
     max-width: 350px;
 }
 
+/* Descripción de la playlist: parece texto hasta que se pasa por encima o se edita */
+.campaign-description {
+    flex: 1 1 160px;
+    min-width: 0;
+    padding: 2px 6px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-style: italic;
+    text-overflow: ellipsis;
+    transition: background 0.2s, border-color 0.2s;
+}
+.campaign-description::placeholder { color: var(--text-muted); }
+.campaign-description:hover { background: var(--bg-medium); }
+.campaign-description:focus {
+    outline: none;
+    background: var(--bg-medium);
+    border-color: var(--gold);
+    color: var(--text-primary);
+    font-style: normal;
+}
+
 .library-actions {
     display: flex;
     align-items: center;

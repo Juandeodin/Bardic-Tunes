@@ -54,7 +54,7 @@ A track imported through `FileExplorer` carries a live `File` object. When `Camp
 ### Persisted data model
 Server-side `data/campaigns/<userId>.json`:
 ```
-{ activeCampaignId, tutorialSeen, soundEffects: [ { id, name, icon, src, fileName, volume, loop, folderId } ], soundFolders: [ { id, name, parentId } ], campaigns: [ { id, name, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
+{ activeCampaignId, tutorialSeen, soundEffects: [ { id, name, icon, src, fileName, volume, loop, folderId } ], soundFolders: [ { id, name, parentId } ], campaigns: [ { id, name, description, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
 ```
 Campaigns and effects cloned from the example content also carry `exampleId` (the original's id): it prevents duplicates when adding it again, and marks effects whose audio is shared, so deleting them must **not** call `DELETE /api/upload`.
 

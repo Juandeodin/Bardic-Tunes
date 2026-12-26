@@ -16,6 +16,7 @@
 - 🎚️ **Control de volumen**: Slider de volumen con botón de mute
 - 🔁 **Modo loop**: Repite tu canción favorita indefinidamente
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
+- 📝 **Descripción de cada playlist**: Escríbela junto a su nombre al seleccionarla
 - ⚔️ **Pasar canciones entre playlists**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra playlist de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)
 - 💥 **Efectos de sonido**: Tablero de efectos (soundboard) para lanzar sonidos encima de la música, con bucles de ambiente y volumen por efecto

@@ -81,6 +81,7 @@ class CampaignManager {
         const campaign = {
             id: this._generateId(),
             name: name.trim() || 'Nueva Playlist',
+            description: '',
             createdAt: Date.now(),
             tracks: [],
             tags: []
@@ -98,6 +99,16 @@ class CampaignManager {
             campaign.name = trimmed;
             this.save();
         }
+    }
+
+    /** Cambia la descripción de una playlist; vacía, la quita. Solo guarda si cambió */
+    updateCampaignDescription(id, description) {
+        const campaign = this.getCampaignById(id);
+        if (!campaign) return;
+        const trimmed = description.trim();
+        if (trimmed === (campaign.description || '')) return;
+        campaign.description = trimmed;
+        this.save();
     }
 
     deleteCampaign(id) {

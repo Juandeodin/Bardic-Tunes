@@ -215,3 +215,11 @@ test('añadir el ejemplo crea copias propias y repetirlo no duplica', () => {
     assert.deepEqual(gestor.addExample(ejemplo), { campaigns: 0, soundEffects: 0 });
     assert.equal(copia.name, 'Mi bosque');
 });
+
+test('la descripción de una playlist se recorta y solo se guarda si cambia', () => {
+    gestor.updateCampaignDescription(taberna.id, '  Noches de posada ');
+    gestor.updateCampaignDescription(taberna.id, 'Noches de posada');
+    gestor.updateCampaignDescription('no-existe', 'x');
+    assert.equal(taberna.description, 'Noches de posada');
+    assert.equal(guardados().length, 1);
+});

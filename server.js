@@ -229,7 +229,7 @@ async function buildExample(data) {
                 : t;
             if (!tracks.some(x => x.path === track.path)) tracks.push(track);
         }
-        campaigns.push({ id: c.id, name: c.name, tracks, tags: c.tags || [] });
+        campaigns.push({ id: c.id, name: c.name, description: c.description || '', tracks, tags: c.tags || [] });
     }
 
     const soundEffects = [];

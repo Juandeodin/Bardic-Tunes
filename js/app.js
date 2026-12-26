@@ -108,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
         campaignsList:   document.getElementById('campaigns-list'),
         btnExample:      document.getElementById('btn-example'),
         campaignTitle:   document.getElementById('campaign-title'),
+        campaignDesc:    document.getElementById('campaign-description'),
         libraryStats:    document.getElementById('library-stats'),
         searchInput:     document.getElementById('search-input'),
         btnAddSongs:     document.getElementById('btn-add-songs'),
@@ -453,8 +454,30 @@ document.addEventListener('DOMContentLoaded', () => {
     // FUNCIONES: BIBLIOTECA
     // ============================================
 
+    /** Descripción de la playlist activa, junto a su nombre */
+    function renderCampaignDescription() {
+        // Mientras se escribe no se toca: la biblioteca también se repinta al cambiar de canción
+        if (document.activeElement === el.campaignDesc) return;
+        const campaign = campaignMgr.getActiveCampaign();
+        const text     = campaign?.description || '';
+        el.campaignDesc.classList.toggle('hidden', !campaign);
+        el.campaignDesc.value = text;
+        el.campaignDesc.title = text || 'Escribe una descripción para esta playlist';
+    }
+
+    el.campaignDesc.addEventListener('blur', function() {
+        campaignMgr.updateCampaignDescription(campaignMgr.activeCampaignId, el.campaignDesc.value);
+        el.campaignDesc.scrollLeft = 0;
+        renderCampaignDescription();
+    });
+    el.campaignDesc.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') el.campaignDesc.value = campaignMgr.getActiveCampaign()?.description || '';
+        if (e.key === 'Enter' || e.key === 'Escape') el.campaignDesc.blur();
+    });
+
     function renderLibrary() {
         renderTagsBar();
+        renderCampaignDescription();
         const campaign = campaignMgr.getActiveCampaign();
 
         if (!campaign) {
