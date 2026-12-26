@@ -36,8 +36,9 @@ test('los nombres con comillas o HTML se muestran tal cual', async ({ page, abri
     await expect(page.locator('.campaign-item-name')).toHaveAttribute('title', raro);
     await expect(nombres(page)).toHaveAttribute('title', raro);
 
-    // El path viaja en un atributo: si se corta en las comillas, los botones no hacen nada
-    await page.click('.btn-add-queue');
+    // El path viaja en un atributo: si se corta en las comillas, la selección no encuentra la canción
+    await page.locator('.song-row .col-num').click();
+    await page.click('#btn-sel-queue');
     await expect(page.locator('.chip-name')).toHaveText(raro);
 });
 
@@ -74,6 +75,34 @@ test('crear un tag desde una canción y filtrar por él', async ({ page, abrirAp
     await expect(nombres(page)).toHaveText(['b']);
     await page.click('#btn-clear-tag-filter');
     await expect(nombres(page)).toHaveText(['a', 'b']);
+});
+
+test('las etiquetas tienen su columna, que también sirve para seleccionar la fila', async ({ page, abrirApp }) => {
+    const p = playlist('Taberna', ['a', 'b']);
+    p.tags = [{ id: 't1', name: 'Calma', color: '#4a7c59' }];
+    p.tracks[0].tags = ['t1'];
+    await abrirApp({ campaigns: [p] });
+    await expect(page.locator('.song-table-header th')).toHaveText(['#', 'Canción', 'Descripción', 'Etiquetas']);
+    await expect(page.locator('.song-actions')).toHaveCount(0);
+    await expect(fila(page, 'a').locator('.col-tags .tag-pill')).toHaveText('Calma');
+
+    // Zona vacía, a la derecha de las etiquetas
+    const celda = fila(page, 'b').locator('.col-tags');
+    const { width, height } = await celda.boundingBox();
+    await celda.click({ position: { x: width - 25, y: height / 2 } });
+    await expect(fila(page, 'b')).toHaveClass(/selected/);
+
+    // El botón de etiquetas abre el selector sin cambiar la selección
+    await fila(page, 'a').locator('.btn-add-tag').click();
+    await expect(page.locator('.tag-picker')).toBeVisible();
+    await expect(fila(page, 'a')).not.toHaveClass(/selected/);
+});
+
+test('un nombre muy largo se recorta y no saca las etiquetas de la vista', async ({ page, abrirApp }) => {
+    await page.setViewportSize({ width: 700, height: 600 });
+    await abrirApp({ campaigns: [playlist('Taberna', ['Un nombre larguísimo '.repeat(8).trim()])] });
+    const { x, width } = await page.locator('td.col-tags').boundingBox();
+    expect(x + width).toBeLessThanOrEqual(700);
 });
 
 test('selección múltiple: rango con Shift, encolar y eliminar', async ({ page, abrirApp }) => {

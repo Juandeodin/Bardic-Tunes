@@ -29,7 +29,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '🎵',
         title: 'La Biblioteca',
-        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, edita la descripción en línea y organízalas con <strong>etiquetas</strong>. Usa <strong>Ctrl</strong> o <strong>Shift</strong> + clic para seleccionar varias y aplicar acciones en lote.',
+        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, edita la descripción en línea y organízalas con <strong>etiquetas</strong>. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.',
         target: '#song-library',
         placement: 'above'
     },
@@ -544,15 +544,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 '<td class="col-num">' + numCell + '</td>' +
                 '<td><div class="song-name-cell">' +
                 '<span class="song-icon">🎵</span>' +
-                '<div><div class="song-name" title="' + escapeHtml(track.name) + '">' + escapeHtml(track.displayName || track.name) + '</div>' + folder + tagsHtml + '</div>' +
+                '<div><div class="song-name" title="' + escapeHtml(track.name) + '">' + escapeHtml(track.displayName || track.name) + '</div>' + folder + '</div>' +
                 badge + '</div></td>' +
                 '<td><div class="description-cell ' + isEmpty + '" contenteditable="false" ' +
                 'data-path="' + escapeHtml(track.path) + '" data-placeholder="Añade una descripción..." ' +
                 'spellcheck="false">' + descVal + '</div></td>' +
-                '<td><div class="song-actions">' +
-                '<button class="btn-song-action btn-add-queue" data-path="' + escapeHtml(track.path) + '" title="' + (inQueue ? 'Ya en la cola' : 'Añadir a la cola') + '">' + (inQueue ? '🎶' : '➕') + '</button>' +
-                '<button class="btn-song-action btn-remove-song" data-path="' + escapeHtml(track.path) + '" title="Quitar de la playlist">🗑️</button>' +
-                '</div></td>' +
+                '<td class="col-tags">' + tagsHtml + '</td>' +
                 '</tr>';
         });
 
@@ -561,7 +558,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<th class="col-num">#</th>' +
             '<th class="col-name">Canción</th>' +
             '<th class="col-desc">Descripción</th>' +
-            '<th class="col-actions">Acciones</th>' +
+            '<th class="col-tags">Etiquetas</th>' +
             '</tr></thead>' +
             '<tbody id="song-tbody">' + rows.join('') + '</tbody>' +
             '</table>';
@@ -579,8 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
             row.addEventListener('click', function(e) {
                 // Ignorar clics sobre zonas con su propia acción
                 if (e.target.closest('.description-cell') ||
-                    e.target.closest('.song-actions') ||
-                    e.target.closest('.song-tags-row')) return;
+                    e.target.closest('.btn-add-tag')) return;
 
                 var path = row.dataset.path;
                 if (e.ctrlKey || e.metaKey) {
@@ -644,7 +640,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Doble clic → añadir y reproducir
             row.addEventListener('dblclick', function(e) {
-                if (e.target.closest('.description-cell') || e.target.closest('.song-actions')) return;
+                if (e.target.closest('.description-cell') || e.target.closest('.btn-add-tag')) return;
                 addTrackToQueueAndPlay(row.dataset.path);
             });
 
@@ -711,28 +707,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     cell.textContent = orig ? (orig.description || '') : '';
                     cell.blur();
                 }
-            });
-        });
-
-        // Botón añadir a cola
-        tbody.querySelectorAll('.btn-add-queue').forEach(function(btn) {
-            btn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                addTrackToQueue(btn.dataset.path);
-            });
-        });
-
-        // Botón eliminar de playlist
-        tbody.querySelectorAll('.btn-remove-song').forEach(function(btn) {
-            btn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                var path = btn.dataset.path;
-                campaignMgr.removeTrack(campaign.id, path);
-                playlist.removeTrackByPath(path);
-                if (fileExplorer) fileExplorer.render();
-                renderLibrary();
-                renderQueue();
-                renderCampaignsSidebar();
             });
         });
 

@@ -48,8 +48,10 @@ test('controles: pausa, siguiente y paso automático en modo secuencial', async 
     }
     await abrirApp({ campaigns: [playlist('Taberna', [], { tracks: pistas })] });
     await page.selectOption('#playback-mode', 'sequential');
-    await page.locator('.btn-add-queue').nth(0).click();
-    await page.locator('.btn-add-queue').nth(1).click();
+    for (const i of [0, 1]) {
+        await page.locator('.song-row .col-num').nth(i).click();
+        await page.click('#btn-sel-queue');
+    }
 
     await page.click('#btn-play');
     await comprobarQueSuena(page, 'a');

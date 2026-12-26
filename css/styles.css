@@ -384,6 +384,7 @@ body {
 
 .song-table {
     width: 100%;
+    table-layout: fixed;   /* los nombres largos se recortan en vez de ensanchar la tabla */
     border-collapse: collapse;
 }
 
@@ -410,7 +411,7 @@ body {
 .song-table-header th.col-num { width: 36px; text-align: center; }
 .song-table-header th.col-name { width: 35%; }
 .song-table-header th.col-desc { }
-.song-table-header th.col-actions { width: 80px; text-align: center; }
+.song-table-header th.col-tags { width: 22%; }
 
 .song-row {
     border-bottom: 1px solid rgba(201, 162, 39, 0.08);
@@ -444,6 +445,8 @@ body {
     gap: var(--spacing-xs);
     min-width: 0;
 }
+
+.song-name-cell > div { min-width: 0; }
 
 .song-icon { font-size: 0.9rem; flex-shrink: 0; }
 
@@ -503,35 +506,6 @@ body {
     font-style: italic;
     pointer-events: none;
 }
-
-/* Acciones de fila */
-.song-actions {
-    display: flex;
-    justify-content: center;
-    gap: 4px;
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-.song-row:hover .song-actions { opacity: 1; }
-
-.btn-song-action {
-    background: var(--bg-medium);
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    width: 26px;
-    height: 26px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: all 0.2s;
-    padding: 0;
-    color: var(--text-secondary);
-}
-.btn-song-action:hover { background: var(--bg-light); border-color: var(--gold); color: var(--text-primary); }
-.btn-song-action.btn-add-queue:hover { background: var(--magic-purple); border-color: var(--magic-purple); color: #fff; }
-.btn-song-action.btn-remove-song:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 /* Selección múltiple (estilo explorador de archivos) */
 .song-row {
@@ -1445,7 +1419,6 @@ body {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    margin-top: 3px;
     min-height: 20px;
 }
 
