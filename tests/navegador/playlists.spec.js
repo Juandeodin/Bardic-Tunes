@@ -131,6 +131,54 @@ test('las etiquetas tienen su columna, que también sirve para seleccionar la fi
     await expect(fila(page, 'a')).not.toHaveClass(/selected/);
 });
 
+test('editar una etiqueta: nombre, color, repetidas y cancelar', async ({ page, abrirApp, usuario }) => {
+    const p = playlist('Taberna', ['a']);
+    p.tags = [{ id: 't1', name: 'Calma', color: '#4a7c59' }, { id: 't2', name: 'Tensión', color: '#9b4444' }];
+    p.tracks[0].tags = ['t1'];
+    await abrirApp({ campaigns: [p] });
+    const editar = page.locator('.tag-edit').first();
+    const editor = page.locator('.tag-editor');
+    const nombre = editor.locator('.tag-picker-input');
+    const pildora = fila(page, 'a').locator('.tag-pill');
+
+    // De la paleta, y sin activar el filtro de la etiqueta
+    await editar.click();
+    await expect(nombre).toHaveValue('Calma');
+    await expect(page.locator('.tag-chip.active')).toHaveCount(0);
+    await nombre.fill('Bosque');
+    await editor.locator('[data-color="#4a6fa5"]').click();
+    await editor.locator('.tag-editor-save').click();
+    await expect(editor).toHaveCount(0);
+    await expect(pildora).toHaveText('Bosque');
+    await expect(pildora).toHaveCSS('background-color', 'rgb(74, 111, 165)');
+
+    // Color libre y claro: el texto pasa a ser oscuro
+    await editar.click();
+    const cuadro = await editor.boundingBox();
+    const libre  = await editor.locator('.tag-color-custom').boundingBox();
+    expect(libre.x + libre.width).toBeLessThan(cuadro.x + cuadro.width);
+    await editor.locator('.tag-color-custom').fill('#ffee88');
+    await nombre.press('Enter');
+    await expect(pildora).toHaveCSS('background-color', 'rgb(255, 238, 136)');
+    await expect(pildora).toHaveCSS('color', 'rgb(30, 26, 20)');
+
+    // Un nombre repetido no se guarda; Escape y el clic fuera descartan
+    await editar.click();
+    await nombre.fill('tensión');
+    await nombre.press('Enter');
+    await expect(editor).toBeVisible();
+    await nombre.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await editar.click();
+    await nombre.fill('Otra');
+    await page.locator('#campaign-title').click();
+    await expect(editor).toHaveCount(0);
+    await expect(pildora).toHaveText('Bosque');
+
+    await expect.poll(async () => (await usuario.get('/api/campaigns')).datos.campaigns[0].tags[0])
+        .toEqual({ id: 't1', name: 'Bosque', color: '#ffee88' });
+});
+
 test('un nombre muy largo se recorta y no saca las etiquetas de la vista', async ({ page, abrirApp }) => {
     await page.setViewportSize({ width: 700, height: 600 });
     await abrirApp({ campaigns: [playlist('Taberna', ['Un nombre larguísimo '.repeat(8).trim()])] });

@@ -1378,10 +1378,11 @@ body {
 .tag-chip:hover { background: rgba(255,255,255,0.07); }
 .tag-chip.active {
     background: var(--tag-color, #888);
-    color: #fff;
+    color: var(--tag-text, #fff);
 }
 
-.tag-del {
+.tag-del,
+.tag-edit {
     background: none;
     border: none;
     color: inherit;
@@ -1391,7 +1392,8 @@ body {
     opacity: 0.7;
     line-height: 1;
 }
-.tag-del:hover { opacity: 1; }
+.tag-del:hover,
+.tag-edit:hover { opacity: 1; }
 
 .btn-new-tag {
     background: none;
@@ -1538,6 +1540,53 @@ body {
 }
 .tag-picker-input:focus { border-color: rgba(184,142,92,0.6); }
 .tag-picker-input::placeholder { color: rgba(255,255,255,0.3); }
+
+/* Editor de nombre y color de un tag */
+.tag-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 216px;
+    padding: 10px;
+}
+.tag-colors {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 5px;
+}
+.tag-color,
+.tag-color-custom {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    aspect-ratio: 1;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+}
+.tag-color-custom {
+    appearance: none;
+    background: conic-gradient(#c55, #cc5, #5c5, #5cc, #55c, #c5c, #c55);
+}
+.tag-color-custom::-webkit-color-swatch-wrapper { padding: 4px; }
+.tag-color-custom::-webkit-color-swatch { border: none; border-radius: 50%; }
+.tag-color-custom::-moz-color-swatch { border: none; border-radius: 50%; }
+.tag-color.selected,
+.tag-color-custom.selected,
+.tag-color:focus-visible,
+.tag-color-custom:focus-visible { outline: 2px solid #e8e0d0; outline-offset: 1px; }
+.tag-editor-save {
+    background: rgba(184,142,92,0.25);
+    border: 1px solid rgba(184,142,92,0.6);
+    border-radius: 6px;
+    color: #e8e0d0;
+    padding: 5px;
+    font-family: 'Crimson Text', serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.tag-editor-save:hover { background: rgba(184,142,92,0.4); }
 
 /* ============================================
    LOGIN SCREEN

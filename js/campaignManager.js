@@ -288,8 +288,13 @@ class CampaignManager {
     // TAGS
     // ============================================
 
+    /** Paleta de colores de los tags: se asignan en este orden al crearlos */
+    static get TAG_COLORS() {
+        return ['#9b4444','#4a6fa5','#4a7c59','#7b5c9a','#8b6914','#3a7a8a','#8a5a3a','#3a4a8a'];
+    }
+
     _nextTagColor(campaign) {
-        const COLORS = ['#9b4444','#4a6fa5','#4a7c59','#7b5c9a','#8b6914','#3a7a8a','#8a5a3a','#3a4a8a'];
+        const COLORS = CampaignManager.TAG_COLORS;
         return COLORS[(campaign.tags || []).length % COLORS.length];
     }
 
@@ -303,6 +308,24 @@ class CampaignManager {
         const tag = { id: this._generateId(), name: trimmed, color: this._nextTagColor(campaign) };
         campaign.tags.push(tag);
         this.save();
+        return tag;
+    }
+
+    /**
+     * Cambia el nombre y el color (#rrggbb) de un tag.
+     * Devuelve null, sin cambiar nada, si un dato no es válido o el nombre ya lo usa otro tag.
+     */
+    updateTag(campaignId, tagId, { name, color }) {
+        const tags = this.getCampaignById(campaignId)?.tags || [];
+        const tag  = tags.find(t => t.id === tagId);
+        const trimmed = name.trim();
+        if (!tag || !trimmed || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+        if (tags.some(t => t !== tag && t.name.toLowerCase() === trimmed.toLowerCase())) return null;
+        if (tag.name !== trimmed || tag.color !== color) {
+            tag.name  = trimmed;
+            tag.color = color;
+            this.save();
+        }
         return tag;
     }
 

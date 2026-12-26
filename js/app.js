@@ -556,7 +556,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 .map(function(id) { return campaignTags.find(function(t) { return t.id === id; }); })
                 .filter(Boolean)
                 .map(function(tag) {
-                    return '<span class="tag-pill" style="background:' + tag.color + '" title="' + escapeHtml(tag.name) + '">' + escapeHtml(tag.name) + '</span>';
+                    return '<span class="tag-pill" style="background:' + tag.color + ';color:' + tagTextColor(tag.color) + '" title="' + escapeHtml(tag.name) + '">' + escapeHtml(tag.name) + '</span>';
                 }).join('');
             const tagsHtml = '<div class="song-tags-row">' + tagPills +
                 '<button class="btn-add-tag" data-path="' + escapeHtml(track.path) + '" title="Gestionar tags">🏷️</button>' +
@@ -924,8 +924,9 @@ document.addEventListener('DOMContentLoaded', () => {
         var chips = tags.map(function(tag) {
             var isActive = activeTagFilters.has(tag.id);
             return '<span class="tag-chip' + (isActive ? ' active' : '') + '" ' +
-                'data-tag-id="' + tag.id + '" style="--tag-color:' + tag.color + '">' +
+                'data-tag-id="' + tag.id + '" style="--tag-color:' + tag.color + ';--tag-text:' + tagTextColor(tag.color) + '">' +
                 escapeHtml(tag.name) +
+                '<button class="tag-edit" data-tag-id="' + tag.id + '" title="Editar nombre y color">✎</button>' +
                 '<button class="tag-del" data-tag-id="' + tag.id + '" title="Eliminar tag">✕</button>' +
                 '</span>';
         }).join('');
@@ -943,11 +944,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // Filtrar al hacer clic en un chip
         tagsBar.querySelectorAll('.tag-chip').forEach(function(chip) {
             chip.addEventListener('click', function(e) {
-                if (e.target.closest('.tag-del')) return;
+                if (e.target.closest('.tag-del, .tag-edit')) return;
                 var tagId = chip.dataset.tagId;
                 if (activeTagFilters.has(tagId)) activeTagFilters.delete(tagId);
                 else activeTagFilters.add(tagId);
                 renderLibrary();
+            });
+        });
+
+        // Editar tag
+        tagsBar.querySelectorAll('.tag-edit').forEach(function(editBtn) {
+            editBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                openTagEditor(editBtn, editBtn.dataset.tagId, campaign);
             });
         });
 
@@ -1010,6 +1019,86 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeTagPicker() {
         var existing = document.getElementById('active-tag-picker');
         if (existing) existing.remove();
+    }
+
+    // Texto legible sobre el color del tag: oscuro si el color es claro
+    function tagTextColor(color) {
+        var n = parseInt(color.slice(1), 16);
+        var brillo = (n >> 16) * 0.299 + (n >> 8 & 255) * 0.587 + (n & 255) * 0.114;
+        return brillo > 160 ? '#1e1a14' : '#fff';
+    }
+
+    // Editor de nombre y color. Solo se aplica al guardar; Escape o un clic fuera lo descartan.
+    function openTagEditor(btn, tagId, campaign) {
+        closeTagPicker();
+        document.removeEventListener('click', closeTagPicker);
+        var tag = (campaign.tags || []).find(function(t) { return t.id === tagId; });
+        if (!tag) return;
+
+        var form = document.createElement('form');
+        form.className = 'tag-picker tag-editor';
+        form.id        = 'active-tag-picker';
+        form.innerHTML =
+            '<input type="text" class="tag-picker-input" aria-label="Nombre del tag" maxlength="24" value="' + escapeHtml(tag.name) + '">' +
+            '<div class="tag-colors">' +
+            CampaignManager.TAG_COLORS.map(function(color) {
+                return '<button type="button" class="tag-color" data-color="' + color + '" style="background:' + color + '" title="' + color + '"></button>';
+            }).join('') +
+            '<input type="color" class="tag-color-custom" title="Otro color" aria-label="Otro color">' +
+            '</div>' +
+            '<button type="submit" class="tag-editor-save">Guardar</button>';
+        document.body.appendChild(form);
+
+        var rect = btn.getBoundingClientRect();
+        form.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - form.offsetWidth - 8)) + 'px';
+        form.style.top  = (rect.bottom + 6) + 'px';
+
+        var nameInput   = form.querySelector('.tag-picker-input');
+        var customInput = form.querySelector('.tag-color-custom');
+        var swatches    = form.querySelectorAll('.tag-color');
+        var setColor = function(color) {
+            customInput.value = color;
+            var inPalette = false;
+            swatches.forEach(function(s) {
+                var selected = s.dataset.color === color;
+                inPalette = inPalette || selected;
+                s.classList.toggle('selected', selected);
+                s.setAttribute('aria-pressed', selected);
+            });
+            customInput.classList.toggle('selected', !inPalette);
+        };
+        setColor(tag.color);
+        swatches.forEach(function(s) {
+            s.addEventListener('click', function() { setColor(s.dataset.color); });
+        });
+        customInput.addEventListener('input', function() { setColor(customInput.value); });
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var name = nameInput.value.trim();
+            if (!campaignMgr.updateTag(campaign.id, tagId, { name: name, color: customInput.value })) {
+                showToast(name ? 'Ya existe el tag «' + name + '»' : 'Escribe un nombre para el tag');
+                nameInput.focus();
+                return;
+            }
+            closeTagPicker();
+            renderLibrary();
+        });
+        form.addEventListener('keydown', function(e) {
+            e.stopPropagation();   // que no actúen los atajos globales
+            if (e.key === 'Escape') { e.preventDefault(); closeTagPicker(); }
+        });
+
+        // mousedown y no click: seleccionar el nombre arrastrando hasta fuera no debe cerrarlo
+        var onOutside = function(e) {
+            if (form.isConnected && form.contains(e.target)) return;
+            document.removeEventListener('mousedown', onOutside, true);
+            form.remove();
+        };
+        document.addEventListener('mousedown', onOutside, true);
+
+        nameInput.focus();
+        nameInput.select();
     }
 
     function openTagPicker(btn, trackPath, campaign) {

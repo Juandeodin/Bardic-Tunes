@@ -136,6 +136,25 @@ test('poner, quitar y eliminar tags', () => {
     assert.deepEqual(taberna.tracks[1].tags, []);
 });
 
+test('editar un tag cambia nombre y color, y rechaza datos no válidos o repetidos', () => {
+    const { id } = gestor.createTag(taberna.id, 'Calma');
+    gestor.createTag(taberna.id, 'Tensión');
+    gestor.addTagToTrack(taberna.id, 'a.mp3', id);
+    entorno.peticiones.length = 0;
+
+    assert.ok(gestor.updateTag(taberna.id, id, { name: ' CALMA ', color: '#ffcc00' }));
+    assert.deepEqual({ ...taberna.tags[0] }, { id, name: 'CALMA', color: '#ffcc00' });
+    assert.deepEqual(taberna.tracks[0].tags, [id]);
+
+    assert.equal(gestor.updateTag(taberna.id, id, { name: 'tensión', color: '#ffcc00' }), null);
+    assert.equal(gestor.updateTag(taberna.id, id, { name: ' ', color: '#ffcc00' }), null);
+    assert.equal(gestor.updateTag(taberna.id, id, { name: 'Calma', color: 'red' }), null);
+    assert.equal(gestor.updateTag(taberna.id, 'no-existe', { name: 'X', color: '#ffcc00' }), null);
+    assert.ok(gestor.updateTag(taberna.id, id, { name: 'CALMA', color: '#ffcc00' }));   // sin cambios
+    assert.equal(taberna.tags[0].name, 'CALMA');
+    assert.equal(guardados().length, 1);
+});
+
 // ---------- Efectos y carpetas ----------
 
 test('los efectos nuevos entran en la carpeta indicada, o sin carpeta si ya no existe', () => {
