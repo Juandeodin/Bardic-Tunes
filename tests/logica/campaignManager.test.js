@@ -234,7 +234,7 @@ test('añadir el ejemplo crea copias propias y repetirlo no duplica', () => {
         soundFolders: [{ id: 'madre', name: 'Clima', parentId: null }, { id: 'hija', name: 'Agua', parentId: 'madre' }]
     };
     const clima = gestor.createSoundFolder('Clima');
-    assert.deepEqual(gestor.addExample(ejemplo), { campaigns: 1, soundEffects: 1 });
+    assert.deepEqual(gestor.addExample(ejemplo), { campaigns: 1, updated: 0, soundEffects: 1 });
 
     const copia = gestor.getCampaigns().at(-1);
     assert.equal(copia.exampleId, 'e1');
@@ -244,8 +244,55 @@ test('añadir el ejemplo crea copias propias y repetirlo no duplica', () => {
     assert.equal(ruta[0].id, clima.id);
 
     gestor.renameCampaign(copia.id, 'Mi bosque');
-    assert.deepEqual(gestor.addExample(ejemplo), { campaigns: 0, soundEffects: 0 });
+    assert.deepEqual(gestor.addExample(ejemplo), { campaigns: 0, updated: 0, soundEffects: 0 });
     assert.equal(copia.name, 'Mi bosque');
+});
+
+const ejemploCon = (canciones, tags = []) => ({
+    campaigns: [{ id: 'e1', name: 'Bosque', tracks: canciones, tags }], soundEffects: [], soundFolders: []
+});
+
+test('repetir el ejemplo trae los cambios de canciones del admin y respeta los del usuario', () => {
+    gestor.addExample(ejemploCon(['a', 'b', 'c'].map(pista)));
+    const copia = gestor.getCampaigns().at(-1);
+    gestor.addTracks(copia.id, [pista('propia')]);
+    gestor.removeTrack(copia.id, 'a.mp3');
+    gestor.updateTrackDescription(copia.id, 'b.mp3', 'Mi nota');
+    entorno.peticiones.length = 0;
+
+    // El admin quita "c" y añade "d"; "a" sigue publicada, pero el usuario la había quitado
+    const nuevo = ejemploCon(['a', 'b', 'd'].map(pista));
+    assert.deepEqual(gestor.addExample(nuevo), { campaigns: 0, updated: 1, soundEffects: 0 });
+    assert.deepEqual(copia.tracks.map(t => t.name), ['b', 'propia', 'd']);
+    assert.equal(copia.tracks[0].description, 'Mi nota');
+    assert.equal(guardados().length, 1);
+
+    assert.deepEqual(gestor.addExample(nuevo), { campaigns: 0, updated: 0, soundEffects: 0 });
+    assert.equal(guardados().length, 1);
+});
+
+test('las canciones nuevas del ejemplo llegan con sus tags, sin repetir los que ya haya', () => {
+    gestor.addExample(ejemploCon([pista('a')]));
+    const copia = gestor.getCampaigns().at(-1);
+    const calma = gestor.createTag(copia.id, 'calma');
+    gestor.addExample(ejemploCon([pista('a'), { ...pista('b'), tags: ['t1', 't2'] }], [
+        { id: 't1', name: 'Calma', color: '#111111' }, { id: 't2', name: 'Noche', color: '#222222' }
+    ]));
+    assert.deepEqual(copia.tags.map(t => t.name), ['calma', 'Noche']);
+    assert.deepEqual(copia.tracks[1].tags, [calma.id, 't2']);
+});
+
+test('las copias antiguas, sin registro de lo publicado, también se actualizan', () => {
+    const publicada = (n) => ({ ...pista(n), src: '/example-music/' + n + '.mp3' });
+    gestor.addExample(ejemploCon([publicada('a'), publicada('vieja')]));
+    const copia = gestor.getCampaigns().at(-1);
+    delete copia.examplePaths;
+    gestor.addTracks(copia.id, [pista('propia'), publicada('de-otra')]);
+
+    const nuevo = ejemploCon([publicada('a'), publicada('nueva')]);
+    nuevo.campaigns.push({ id: 'e2', name: 'Otra', tracks: [publicada('de-otra')], tags: [] });
+    assert.equal(gestor.addExample(nuevo).updated, 1);
+    assert.deepEqual(copia.tracks.map(t => t.name), ['a', 'propia', 'de-otra', 'nueva']);
 });
 
 test('la descripción de una playlist se recorta y solo se guarda si cambia', () => {

@@ -2379,7 +2379,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.btnExample.textContent = campaignMgr.isAdmin ? '📜 Publicar ejemplo' : '🎁 Añadir playlists y efectos de ejemplo';
         el.btnExample.title = campaignMgr.isAdmin
             ? 'Ofrecer a todos los usuarios una copia de tus playlists y efectos'
-            : 'Añadir a tu cuenta las playlists y efectos de ejemplo que te falten';
+            : 'Añadir a tu cuenta las playlists y efectos de ejemplo que te falten, y actualizar las canciones de las que ya tienes';
     }
 
     async function requestExample(method) {
@@ -2415,10 +2415,13 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLibrary();
         closeSfxEditor();
         renderSfxPanel();
-        showToast(added.campaigns + added.soundEffects === 0
-            ? 'Ya tienes todo el contenido de ejemplo'
-            : 'Añadido: ' + countText(added.campaigns, 'playlist', 'playlists') + ' y ' +
-              countText(added.soundEffects, 'efecto', 'efectos'));
+        var parts = [];
+        if (added.campaigns + added.soundEffects > 0) {
+            parts.push('Añadido: ' + countText(added.campaigns, 'playlist', 'playlists') + ' y ' +
+                countText(added.soundEffects, 'efecto', 'efectos'));
+        }
+        if (added.updated > 0) parts.push('Actualizado: ' + countText(added.updated, 'playlist', 'playlists'));
+        showToast(parts.join('. ') || 'Ya tienes todo el contenido de ejemplo');
     }
 
     el.btnExample.addEventListener('click', async function() {

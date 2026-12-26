@@ -529,17 +529,28 @@ class CampaignManager {
 
     /**
      * Añade una copia propia del contenido de ejemplo publicado por el admin.
-     * `exampleId` recuerda el original: lo que el usuario ya tiene ni se duplica ni se toca.
+     * `exampleId` recuerda el original: lo que el usuario ya tiene no se duplica. A las
+     * playlists que ya tenía solo les llegan los cambios de canciones (ver _syncExampleTracks).
      * @param {Object} example - { campaigns, soundEffects, soundFolders } de /api/example
-     * @returns {{campaigns: number, soundEffects: number}} cantidades añadidas
+     * @returns {{campaigns: number, updated: number, soundEffects: number}} playlists añadidas y actualizadas, y efectos añadidos
      */
     addExample(example) {
         const isNew = (list, item) => !list.some(x => x.exampleId === item.id);
+
+        let updated = 0, changed = false;
+        for (const original of example.campaigns) {
+            const own = this.campaigns.find(c => c.exampleId === original.id);
+            if (!own) continue;
+            const before = JSON.stringify(own.examplePaths);
+            if (this._syncExampleTracks(own, original, example)) updated++;
+            if (JSON.stringify(own.examplePaths) !== before) changed = true;
+        }
 
         const campaigns = example.campaigns.filter(c => isNew(this.campaigns, c)).map(c => ({
             ...c,
             id:        this._generateId(),
             exampleId: c.id,
+            examplePaths: c.tracks.map(t => t.path),
             createdAt: Date.now()
         }));
         this.campaigns.push(...campaigns);
@@ -560,8 +571,49 @@ class CampaignManager {
         }));
         this.soundEffects.push(...soundEffects);
 
-        if (campaigns.length > 0 || soundEffects.length > 0) this.save();
-        return { campaigns: campaigns.length, soundEffects: soundEffects.length };
+        if (changed || updated > 0 || campaigns.length > 0 || soundEffects.length > 0) this.save();
+        return { campaigns: campaigns.length, updated, soundEffects: soundEffects.length };
+    }
+
+    /**
+     * Lleva a una copia las canciones que el admin añadió o quitó desde la última vez.
+     * `examplePaths` guarda lo publicado entonces: permite distinguir los cambios del admin
+     * de los del usuario, cuyas canciones propias, borrados, orden y descripciones se respetan.
+     * @returns {boolean} true si cambió alguna canción
+     */
+    _syncExampleTracks(own, original, example) {
+        const published = original.tracks.map(t => t.path);
+        let known = own.examplePaths;
+        if (!known) {
+            // Copia anterior a `examplePaths`: solo es seguro retirar audios del ejemplo que
+            // ya no estén en ninguna playlist (el usuario pudo traerlos de otra)
+            const all = new Set(example.campaigns.flatMap(c => c.tracks.map(t => t.path)));
+            known = own.tracks
+                .filter(t => (t.src || '').startsWith('/example-music/') && !all.has(t.path))
+                .map(t => t.path);
+        }
+
+        const kept  = own.tracks.filter(t => published.includes(t.path) || !known.includes(t.path));
+        const added = original.tracks.filter(t => !known.includes(t.path) && !kept.some(x => x.path === t.path));
+        const changed = added.length > 0 || kept.length < own.tracks.length;
+
+        own.tracks = kept.concat(added.map(t => ({
+            ...t,
+            tags: (t.tags || []).map(id => this._ownExampleTagId(own, original, id)).filter(Boolean)
+        })));
+        own.examplePaths = published;
+        return changed;
+    }
+
+    /** Id del tag de la copia equivalente a uno del ejemplo (mismo id o nombre), creándolo si falta */
+    _ownExampleTagId(own, original, id) {
+        const tag = (original.tags || []).find(t => t.id === id);
+        if (!tag) return null;
+        if (!own.tags) own.tags = [];
+        const same = own.tags.find(t => t.id === id)
+            || own.tags.find(t => t.name.toLowerCase() === tag.name.toLowerCase());
+        if (!same) own.tags.push({ ...tag });
+        return (same || tag).id;
     }
 
     // ============================================

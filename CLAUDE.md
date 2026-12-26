@@ -56,7 +56,7 @@ Server-side `data/campaigns/<userId>.json`:
 ```
 { activeCampaignId, tutorialSeen, soundEffects: [ { id, name, icon, src, fileName, volume, loop, folderId } ], soundFolders: [ { id, name, parentId } ], campaigns: [ { id, name, description, createdAt, tracks: [ { path, name, displayName, folder, description, src, extension, tags:[tagId] } ], tags: [ { id, name, color } ] } ] }
 ```
-Campaigns and effects cloned from the example content also carry `exampleId` (the original's id): it prevents duplicates when adding it again, and marks effects whose audio is shared, so deleting them must **not** call `DELETE /api/upload`.
+Campaigns and effects cloned from the example content also carry `exampleId` (the original's id): it prevents duplicates when adding it again, and marks effects whose audio is shared, so deleting them must **not** call `DELETE /api/upload`. Cloned campaigns also keep `examplePaths` (track paths published at the last sync), which lets `addExample()` bring in the admin's added/removed tracks without undoing the user's own changes.
 
 `soundEffects` and `soundFolders` are per user (shared by all campaigns). Folders are a purely virtual tree: files stay flat in `efectos/`. `PUT /api/campaigns` whitelists top-level fields: add new ones in `server.js` too or they are silently dropped.
 

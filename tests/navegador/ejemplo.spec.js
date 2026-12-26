@@ -29,4 +29,12 @@ test('el admin publica el ejemplo y una cuenta nueva empieza con él', async ({ 
     await page.click('#btn-example');
     await expect(page.locator('.toast').last()).toHaveText('Ya tienes todo el contenido de ejemplo');
     await expect(page.locator('.campaign-item')).toHaveCount(1);
+
+    // El admin añade una canción y vuelve a publicar: el mismo botón actualiza la copia
+    const otra = (await admin.subir('Taberna.wav', { contenido: ficheroWav('y', 6).buffer })).datos;
+    await admin.put('/api/campaigns', { campaigns: [playlist('Taberna', [], { tracks: [cancion, otra].map(t => ({ ...t, tags: [] })) })] });
+    await admin.post('/api/example');
+    await page.click('#btn-example');
+    await expect(page.locator('.toast').last()).toHaveText('Actualizado: 1 playlist');
+    await expect(page.locator('.song-row')).toHaveCount(2);
 });

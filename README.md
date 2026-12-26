@@ -111,7 +111,9 @@ Un administrador puede ofrecer a todo el mundo playlists y efectos ya preparados
 2. Arranca el servidor con esa cuenta en `ADMIN_USERS` (varias, separadas por coma) y un `JWT_SECRET` propio
 3. Entra con ella, prepara playlists, etiquetas, descripciones y efectos, y pulsa **📜 Publicar ejemplo**
 
-Las cuentas nuevas empiezan con una copia. Las que ya existían la añaden con **🎁 Añadir playlists y efectos de ejemplo**, que solo incorpora lo que falte y también sirve para recuperar lo borrado. Cada copia es del usuario: puede cambiarla sin afectar a nadie, y volver a publicar no la modifica. Para recibir la versión nueva de una playlist, elimina la tuya y vuelve a añadir el ejemplo.
+Las cuentas nuevas empiezan con una copia. Las que ya existían la añaden con **🎁 Añadir playlists y efectos de ejemplo**, que incorpora lo que falte y también sirve para recuperar playlists y efectos borrados. Cada copia es del usuario: puede cambiarla sin afectar a nadie, y volver a publicar no la modifica por sí solo.
+
+Si el administrador añade o quita canciones de una playlist y vuelve a publicar, el mismo botón actualiza las copias existentes. Se respetan las canciones propias del usuario, las que haya quitado, su orden, sus descripciones y sus etiquetas. Los demás cambios (nombre, descripciones o etiquetas de canciones que ya estaban, y efectos) no se trasladan: para recibirlos, elimina tu copia y vuelve a añadir el ejemplo.
 
 > ⚠️ Registra la cuenta **antes** de ponerla en `ADMIN_USERS`: quien registre ese nombre será administrador. No uses el `JWT_SECRET` de muestra, porque permitiría falsificar su sesión.
 
