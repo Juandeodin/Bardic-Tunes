@@ -6,6 +6,7 @@
 const express = require('express');
 const fs      = require('fs');
 const path    = require('path');
+const vm      = require('vm');
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
 const crypto  = require('crypto');
@@ -23,7 +24,8 @@ const JWT_SECRET = process.env.JWT_SECRET || (() => {
 })();
 
 // Directorios de datos de usuario (persistidos con volumen Docker)
-const DATA_DIR      = path.join(__dirname, 'data');
+// BARDIC_DATA_DIR permite usar otra carpeta (los tests usan una temporal)
+const DATA_DIR      = path.resolve(process.env.BARDIC_DATA_DIR || path.join(__dirname, 'data'));
 const CAMPAIGNS_DIR = path.join(DATA_DIR, 'campaigns');
 const USERS_FILE    = path.join(DATA_DIR, 'users.json');
 // Carpeta donde cada usuario sube su propia música ("Mis canciones importadas")
@@ -243,41 +245,78 @@ async function buildExample(data) {
 // Formatos de audio soportados
 const SUPPORTED_FORMATS = ['.mp3', '.ogg', '.wav', '.flac', '.m4a', '.aac', '.webm'];
 
-// Mapa de carpetas absolutas configuradas (se cargan desde config.js)
+// Carpetas de música ya escaneadas: alias público → ruta en disco
 const absoluteFoldersMap = new Map();
 
-// Bloquear acceso directo a datos de usuario (ANTES que express.static)
-app.use('/data', (_req, res) => res.status(403).json({ error: 'Forbidden' }));
+// ============================================
+// HELPERS: CARPETAS DE MÚSICA PERMITIDAS
+// ============================================
+
+/** Ruta en disco de una carpeta pedida o configurada; las relativas parten del proyecto. */
+function resolveMusicFolder(folder) {
+    if (path.isAbsolute(folder)) return path.normalize(folder);
+    return path.join(__dirname, path.normalize(folder).replace(/^(\.\.[\/\\])+/, ''));
+}
+
+/** Carpetas de la variable de entorno MUSIC_FOLDERS (separadas por coma). */
+function getEnvFolders() {
+    return (process.env.MUSIC_FOLDERS || '').split(',').map(f => f.trim()).filter(Boolean);
+}
+
+/** Carpetas de config.js. Es un script del navegador, así que se evalúa con un `window` vacío. */
+function getConfigFolders() {
+    try {
+        const window = {};
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'config.js'), 'utf8'), { window });
+        return Array.from(window.MUSIC_CONFIG.folders || []).filter(f => typeof f === 'string' && f.trim());
+    } catch (e) {
+        console.warn('⚠️  No se pudieron leer las carpetas de config.js:', e.message);
+        return [];
+    }
+}
+
+function isInside(parent, child) {
+    const rel = path.relative(parent, child);
+    return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..';
+}
+
+/** Solo se pueden escanear las carpetas configuradas, music/ y lo que cuelgue de ellas. */
+function isAllowedMusicFolder(fullPath) {
+    return ['music', ...getEnvFolders(), ...getConfigFolders()]
+        .some(folder => isInside(resolveMusicFolder(folder), fullPath));
+}
 
 // Body parser para rutas API
 app.use(express.json({ limit: '10mb' }));
 
 // Servir la música subida por los usuarios ("Mis canciones importadas").
-// Va montada en /user-music (no en /data, que está bloqueado más arriba).
 app.use('/user-music', express.static(UPLOADS_DIR));
 
 // Audios del contenido de ejemplo, comunes a todos los usuarios
 app.use('/example-music', express.static(EXAMPLE_AUDIO_DIR));
 
-// Servir archivos estáticos (HTML, CSS, JS, música del proyecto)
-app.use(express.static('.'));
+// Frontend. Solo se sirve lo de esta lista: el resto del proyecto (data/, server.js...)
+// no es público. No servir nunca la raíz entera: un bloqueo por ruta se puede esquivar.
+for (const dir of ['css', 'js', 'music']) {
+    app.use('/' + dir, express.static(path.join(__dirname, dir)));
+}
+app.get(['/', '/index.html'], (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/config.js', (_req, res) => res.sendFile(path.join(__dirname, 'config.js')));
 
-// Middleware para servir archivos de carpetas absolutas
+// Servir los audios de las carpetas ya escaneadas por /api/files
 app.use('/absolute-music', (req, res, next) => {
-    const urlPath = decodeURIComponent(req.path);
-    
-    // Buscar en el mapa de carpetas absolutas
-    for (const [alias, absolutePath] of absoluteFoldersMap.entries()) {
-        if (urlPath.startsWith('/' + alias)) {
-            const relativePath = urlPath.slice(alias.length + 2); // +2 para quitar /alias/
-            const filePath = path.join(absolutePath, relativePath);
-            
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-                return res.sendFile(filePath);
-            }
-        }
-    }
-    next();
+    let urlPath;
+    try { urlPath = decodeURIComponent(req.path); }
+    catch { return next(); }
+
+    const [, alias, ...rest] = urlPath.split('/');
+    const folder = absoluteFoldersMap.get(alias);
+    if (!folder) return next();
+
+    const filePath = path.join(folder, ...rest);
+    if (!isInside(folder, filePath) || !SUPPORTED_FORMATS.includes(path.extname(filePath).toLowerCase())) return next();
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return next();
+    res.sendFile(filePath);
 });
 
 /**
@@ -286,7 +325,7 @@ app.use('/absolute-music', (req, res, next) => {
  */
 app.post('/api/auth/register', async (req, res) => {
     const { username, password } = req.body || {};
-    if (!username || !password)
+    if (!username || !password || typeof username !== 'string' || typeof password !== 'string')
         return res.status(400).json({ error: 'Nombre de usuario y contraseña requeridos' });
 
     const trimName = username.trim();
@@ -325,7 +364,7 @@ app.post('/api/auth/register', async (req, res) => {
  */
 app.post('/api/auth/login', async (req, res) => {
     const { username, password } = req.body || {};
-    if (!username || !password)
+    if (!username || !password || typeof username !== 'string' || typeof password !== 'string')
         return res.status(400).json({ error: 'Faltan credenciales' });
 
     const users = readUsers();
@@ -511,49 +550,31 @@ app.delete('/api/upload', (req, res) => {
  * Lee MUSIC_FOLDERS (separadas por coma) y las devuelve al cliente
  */
 app.get('/api/server-config', (req, res) => {
-    const musicFoldersEnv = process.env.MUSIC_FOLDERS;
-    
-    if (!musicFoldersEnv) {
-        return res.json({ folders: [] });
-    }
-    
-    const folders = musicFoldersEnv
-        .split(',')
-        .map(f => f.trim())
-        .filter(f => f.length > 0);
-    
-    res.json({ folders });
+    res.json({ folders: getEnvFolders() });
 });
 
 /**
  * API: Obtener lista de archivos de una carpeta (recursivo)
  * GET /api/files?folder=music/ROL
- * Devuelve todos los archivos de la carpeta y sus subcarpetas
+ * Devuelve todos los archivos de la carpeta y sus subcarpetas.
+ * Solo carpetas permitidas (ver isAllowedMusicFolder); el resto, 403.
  */
 app.get('/api/files', (req, res) => {
     const folderPath = req.query.folder;
     
-    if (!folderPath) {
+    if (!folderPath || typeof folderPath !== 'string') {
         return res.status(400).json({ error: 'Parámetro "folder" requerido' });
     }
     
-    let fullPath;
-    let isAbsolute = false;
-    let alias = null;
-    
-    // Verificar si es una ruta absoluta (Windows: C:\ o Linux/Mac: /)
-    if (path.isAbsolute(folderPath)) {
-        fullPath = path.normalize(folderPath);
-        isAbsolute = true;
-        
-        // Crear alias para la ruta (hash o nombre de carpeta)
-        alias = 'abs_' + path.basename(fullPath) + '_' + Math.abs(hashCode(fullPath));
-        absoluteFoldersMap.set(alias, fullPath);
-    } else {
-        // Ruta relativa al proyecto
-        const safePath = path.normalize(folderPath).replace(/^(\.\.[\/\\])+/, '');
-        fullPath = path.join(__dirname, safePath);
+    const isAbsolute = path.isAbsolute(folderPath);
+    const fullPath   = resolveMusicFolder(folderPath);
+    if (!isAllowedMusicFolder(fullPath)) {
+        return res.status(403).json({ error: `Carpeta no configurada: ${folderPath}` });
     }
+
+    // Alias público de la carpeta, para no exponer su ruta en disco
+    const alias = 'abs_' + path.basename(fullPath) + '_' + Math.abs(hashCode(fullPath));
+    absoluteFoldersMap.set(alias, fullPath);
     
     // Verificar que la carpeta existe
     if (!fs.existsSync(fullPath)) {
@@ -661,18 +682,13 @@ function scanFolderRecursive(fullPath, relativePath, isAbsolute = false, alias =
                 // Path relativo desde la carpeta base configurada
                 const relativeFromBase = path.relative(basePath, itemPath).replace(/\\/g, '/');
                 
-                // Para rutas absolutas, usar el endpoint /absolute-music
-                const src = isAbsolute 
-                    ? `/absolute-music/${alias}/${relativeFromBase}`
-                    : `${path.dirname(path.relative(basePath, fullPath)).replace(/\\/g, '/')}/${relativeFromBase}`.replace(/^\.\//, '').replace(/^\//, '');
-                
                 files.push({
                     name: cleanFileName(item),
                     displayName: cleanFileName(item),
                     fileName: item,
                     folder: relativePath || path.basename(basePath),
                     path: `${relativePath || path.basename(basePath)}/${item}`,
-                    src: isAbsolute ? src : relativeFromBase,
+                    src: `/absolute-music/${alias}/${relativeFromBase}`,
                     extension: ext,
                     isFromServer: true,
                     isAbsolute: isAbsolute
@@ -747,13 +763,13 @@ function cleanFileName(filename) {
 }
 
 // Iniciar servidor
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log('');
     console.log('🎶 ═══════════════════════════════════════════');
     console.log('   BARDIC TUNES - Servidor de Música para Rol');
     console.log('═══════════════════════════════════════════════');
     console.log('');
-    console.log(`   🌐 Abre en tu navegador: http://localhost:${PORT}`);
+    console.log(`   🌐 Abre en tu navegador: http://localhost:${server.address().port}`);
     console.log('');
     console.log('   📁 Coloca tu música en la carpeta "music/"');
     console.log('   📝 Configura las rutas en "config.js"');

@@ -1,4 +1,4 @@
-name: Publicar imagen Docker en GHCR
+name: Probar y publicar imagen Docker en GHCR
 
 on:
   push:
@@ -11,7 +11,32 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar Node (la misma versión que el Dockerfile)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar el navegador de los tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Ejecutar todos los tests
+        run: npm run test:todo
+
   build-and-push:
+    needs: test   # si falla un test, no se publica
     runs-on: ubuntu-latest
     permissions:
       contents: read

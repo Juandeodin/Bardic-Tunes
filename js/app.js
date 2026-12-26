@@ -2516,7 +2516,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!text) return '';
         var d = document.createElement('div');
         d.textContent = text;
-        return d.innerHTML;
+        return d.innerHTML.replace(/"/g, '&quot;');   // también se usa dentro de atributos
     }
 
     // Aviso breve en la esquina inferior derecha, se desvanece solo

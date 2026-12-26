@@ -158,6 +158,7 @@ ReproductorRol/
 │   └── copilot-instructions.md
 ├── css/
 │   └── styles.css          # Estilos tema fantasía oscura
+├── tests/                  # Tests automáticos (ver tests/README.md)
 ├── js/
 │   ├── app.js              # Controlador principal
 │   ├── player.js           # Clase AudioPlayer
@@ -167,6 +168,18 @@ ReproductorRol/
 │   └── configManager.js    # Clase ConfigManager
 └── music/                  # Carpeta para tu música
 ```
+
+---
+
+## 🧪 Tests
+
+```bash
+npm test                  # servidor y lógica
+npx playwright install chromium   # solo la primera vez
+npm run test:navegador    # la app en un navegador real
+```
+
+Cómo escribir uno nuevo: [tests/README.md](tests/README.md). La imagen de Docker solo se publica si pasan todos.
 
 ---
 
@@ -199,8 +212,9 @@ Las contribuciones son bienvenidas. Por favor:
 1. Haz un fork del proyecto
 2. Crea una rama para tu feature (`git checkout -b feature/AmazingFeature`)
 3. Commit tus cambios (`git commit -m 'Add some AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abre un Pull Request
+4. Añade un test de lo que cambies y comprueba que pasan todos (`npm run test:todo`)
+5. Push a la rama (`git push origin feature/AmazingFeature`)
+6. Abre un Pull Request
 
 ---
 

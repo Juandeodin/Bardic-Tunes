@@ -6,3 +6,7 @@ node_modules/
 # Datos de usuario (cuentas, partidas, tags) — nunca deben subirse al repo.
 # Solo existen en el volumen/carpeta del servidor.
 data/
+
+# Resultados de los tests de navegador
+test-results/
+playwright-report/

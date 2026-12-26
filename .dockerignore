@@ -10,3 +10,7 @@ music/
 .DS_Store
 Thumbs.db
 data/
+tests/
+playwright.config.js
+test-results/
+playwright-report/

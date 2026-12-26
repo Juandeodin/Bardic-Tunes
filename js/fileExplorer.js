@@ -319,7 +319,7 @@ class FileExplorer {
     _escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;');   // también se usa dentro de atributos
     }
     
     /**

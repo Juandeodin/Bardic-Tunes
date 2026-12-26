@@ -12,9 +12,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm install        # install deps (express, bcryptjs, jsonwebtoken)
 npm start          # run the server → http://localhost:3000  (alias: npm run dev)
 JWT_SECRET=... npm start   # set a stable secret so tokens survive restarts
+npm test                   # API + logic tests (node:test, a few seconds)
+npm run test:navegador     # browser tests (Playwright; first: npx playwright install chromium)
+npm run test:todo          # both; CI runs this before publishing the image
 ```
 
-There is **no build, lint, or test setup** — `npm start` is the only script, and it just runs `node server.js`. The frontend `js/*.js` files are loaded directly via `<script>` tags in `index.html`; editing them takes effect on browser refresh (no bundler).
+There is **no build or lint setup**. The frontend `js/*.js` files are loaded directly via `<script>` tags in `index.html`; editing them takes effect on browser refresh (no bundler).
+
+### Tests
+**Every new feature or bug fix ships with a test**; for bugs, write the test first and see it fail. Read `tests/README.md` for where it goes and a copyable example of each kind: `tests/api/` (`server.js`), `tests/logica/` (classes in `js/`), `tests/navegador/` (`app.js` and UI). Use the helpers in `tests/ayudas/`; tests never touch the real `data/` (`BARDIC_DATA_DIR` points the server to a temp folder).
 
 Docker: image `ghcr.io/juandeodin/bardic-tunes`, deployed via `docker-compose.yml` (targets CasaOS). Music is bind-mounted read-only at `/app/music`; user data lives in the `bardic_data` named volume at `/app/data`. Set `JWT_SECRET` and `MUSIC_FOLDERS` env vars in production (`ADMIN_USERS` is optional).
 
@@ -26,8 +32,8 @@ Express app on port 3000. Responsibilities:
 - **Per-user data**: `GET`/`PUT /api/campaigns` — gated by `verifyToken()` (Bearer header). Each user's campaigns are stored as a single JSON file at `data/campaigns/<userId>.json`; users live in `data/users.json`. There is no database.
 - **Uploads**: `POST`/`DELETE /api/upload` store a user's music in `data/uploads/<user>/`; with `?type=sfx` they target the `efectos/` subfolder (soundboard) and never overwrite an existing file. Served at `/user-music`.
 - **Example content**: users listed in `ADMIN_USERS` (comma-separated env var) can `POST /api/example`, which snapshots their whole account into `data/example/example.json` and copies their uploaded audio to `data/example/audio/<hash>.<ext>` (served at `/example-music`; never deleted, since users' copies reference it). `GET /api/example` returns the snapshot, and `CampaignManager.addExample()` clones it into the user's data (on register, or via the sidebar button).
-- **Music scanning**: `GET /api/files?folder=...` scans a folder recursively for supported audio formats; `GET /api/server-config` exposes the `MUSIC_FOLDERS` env var to the client; `GET /api/music-tree` walks `music/`.
-- **Static serving**: `express.static('.')` serves the whole project root. `/data` is explicitly 403'd **before** the static middleware to keep user files private. Absolute configured folders are served via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` when `/api/files` scans an absolute path).
+- **Music scanning**: `GET /api/files?folder=...` scans a folder recursively for supported audio formats, only inside `music/`, `MUSIC_FOLDERS` or the folders in `config.js` (else 403); `GET /api/server-config` exposes the `MUSIC_FOLDERS` env var to the client; `GET /api/music-tree` walks `music/`.
+- **Static serving**: allowlist only — `index.html`, `config.js`, `css/`, `js/`, `music/`. Never serve the project root: path blocks on `/data` can be bypassed with encoded URLs. A new public file or folder must be added to that list. Scanned folders are served, audio files only, via the `/absolute-music/<alias>/...` middleware (aliases are registered in `absoluteFoldersMap` when `/api/files` scans a folder).
 - Supported audio extensions are defined in `SUPPORTED_FORMATS` in `server.js` (mirror the list in `config.js` / `configManager.js` if you change it).
 
 ### Frontend (`js/`, plain `<script>` globals — each class is attached to `window`)
