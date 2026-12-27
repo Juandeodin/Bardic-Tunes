@@ -18,6 +18,7 @@
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
 - 📝 **Descripción de cada playlist**: Escríbela junto a su nombre al seleccionarla
 - ✏️ **Nombres editables**: Cambia el nombre de cada canción de la biblioteca con el botón ✏️ de su fila; el archivo no se toca
+- 🖱️ **Menú con el clic derecho**: Reproduce, encola, renombra, describe, etiqueta o elimina una canción de la biblioteca; con varias seleccionadas, actúa sobre todas
 - 🏷️ **Etiquetas de colores**: Clasifica y filtra las canciones; con ✎ cambias el nombre y el color de cada etiqueta, y arrastrándolas cambias su orden
 - ⚔️ **Pasar canciones entre playlists**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra playlist de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)

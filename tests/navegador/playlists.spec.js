@@ -96,6 +96,55 @@ test('el nombre de una canción se edita en la tabla y se guarda', async ({ page
     await expect(nombres(page)).toHaveCount(1);
 });
 
+test('el clic derecho en una canción muestra sus acciones', async ({ page, abrirApp, usuario }) => {
+    const menu     = page.locator('#track-menu');
+    const accion   = (nombre) => menu.getByRole('menuitem', { name: nombre });
+    const abrir    = (nombre) => fila(page, nombre).locator('.col-num').click({ button: 'right' });
+    const guardada = async () => (await usuario.get('/api/campaigns')).datos.campaigns[0].tracks[0];
+    await abrirApp({ campaigns: [playlist('Taberna', ['a', 'b', 'c'])] });
+
+    // Selecciona la canción pulsada, y se cierra con Escape o con un clic fuera
+    await abrir('a');
+    await expect(page.locator('.song-row.selected')).toHaveCount(1);
+    await expect(menu.getByRole('menuitem')).toHaveCount(6);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await abrir('a');
+    await page.click('#campaign-title');
+    await expect(menu).toHaveCount(0);
+
+    await abrir('a');
+    await accion('Renombrar').click();
+    await page.keyboard.type('Posada');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await guardada()).displayName).toBe('Posada');
+
+    await abrir('a');
+    await accion('Editar descripción').click();
+    await page.keyboard.type('Llegada');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await guardada()).description).toBe('Llegada');
+
+    // Sobre una selección múltiple actúa en todas, sin las acciones de una sola canción
+    await fila(page, 'b').locator('.col-num').click();
+    await fila(page, 'c').locator('.col-num').click({ modifiers: ['Control'] });
+    await abrir('c');
+    await expect(menu.getByRole('menuitem')).toHaveCount(3);
+    await accion('Añadir a la cola').click();
+    await expect(page.locator('.chip-name')).toHaveText(['b', 'c']);
+
+    await abrir('c');
+    await accion('Etiquetas').click();
+    await page.locator('.tag-picker-input').fill('Calma');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tag-pill')).toHaveText(['Calma', 'Calma']);
+
+    page.on('dialog', d => d.accept());
+    await abrir('c');
+    await accion('Eliminar').click();
+    await expect(nombres(page)).toHaveText(['Posada']);
+});
+
 test('cada playlist tiene su descripción junto al nombre', async ({ page, abrirApp, usuario }) => {
     const desc      = page.locator('#campaign-description');
     const guardadas = async () => (await usuario.get('/api/campaigns')).datos.campaigns.map(c => c.description || '');

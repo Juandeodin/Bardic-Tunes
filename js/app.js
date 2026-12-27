@@ -36,7 +36,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '🎵',
         title: 'La Biblioteca',
-        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, clic en su descripción para editarla y <strong>✏️</strong> para cambiarle el nombre. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.<br><span class="tutorial-hint">Arrástralas para cambiar su orden.</span>',
+        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, clic en su descripción para editarla y <strong>✏️</strong> para cambiarle el nombre. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla (también con el <strong>clic derecho</strong>); con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.<br><span class="tutorial-hint">Arrástralas para cambiar su orden.</span>',
         target: '#song-library',
         placement: 'above'
     },
@@ -726,6 +726,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 draggedPath = null;
             });
 
+            // Clic derecho → menú de acciones (al editar texto se deja el del navegador, para copiar y pegar)
+            row.addEventListener('contextmenu', function(e) {
+                if (e.target.closest('.editing')) return;
+                e.preventDefault();
+                openTrackMenu(row.dataset.path, e.clientX, e.clientY);
+            });
+
             // Doble clic → añadir y reproducir
             row.addEventListener('dblclick', function(e) {
                 if (e.target.closest('.description-cell') || e.target.closest('.btn-add-tag') ||
@@ -934,6 +941,81 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLibrary();
         renderQueue();
         renderCampaignsSidebar();
+    }
+
+    /** Menú del clic derecho: actúa sobre la selección si la canción está en ella; si no, solo sobre la canción */
+    function openTrackMenu(path, x, y) {
+        closeTagPicker();
+        if (!selectedPaths.has(path)) {
+            selectedPaths.clear();
+            selectedPaths.add(path);
+            lastClickedPath = path;
+            updateSelectionUI();
+        }
+
+        // La tabla puede haberse reconstruido con el menú abierto: la fila se busca al usarla
+        const getRow = function() {
+            return Array.from(document.querySelectorAll('.song-row')).find(function(r) { return r.dataset.path === path; });
+        };
+        const single = selectedPaths.size === 1;
+        const actions = [
+            single && { icon: '▶️', label: 'Reproducir', run: function() { addTrackToQueueAndPlay(path); } },
+            { icon: '➕', label: 'Añadir a la cola', run: bulkAddToQueue },
+            single && { icon: '✏️', label: 'Renombrar', run: function() {
+                const row = getRow();
+                if (row) startTrackRename(row, campaignMgr.getActiveCampaign());
+            } },
+            single && { icon: '📝', label: 'Editar descripción', run: function() { getRow()?.querySelector('.description-cell').click(); } },
+            { icon: '🏷️', label: 'Etiquetas', run: function() {
+                openBulkTagPicker({ getBoundingClientRect: function() { return new DOMRect(x, y, 0, 0); } });
+            } },
+            { icon: '🗑️', label: 'Eliminar', danger: true, run: bulkDelete }
+        ].filter(Boolean);
+
+        const menu = document.createElement('div');
+        menu.className = 'track-menu';
+        menu.id        = 'track-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = actions.map(function(a) {
+            return '<button class="track-menu-item' + (a.danger ? ' danger' : '') + '" role="menuitem">' +
+                '<span aria-hidden="true">' + a.icon + '</span>' + a.label + '</button>';
+        }).join('');
+        document.body.appendChild(menu);
+        menu.style.left = Math.max(8, Math.min(x, window.innerWidth  - menu.offsetWidth  - 8)) + 'px';
+        menu.style.top  = Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+
+        const close = function() {
+            document.removeEventListener('mousedown', onOutside, true);
+            document.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+            window.removeEventListener('blur', close);
+            menu.remove();
+        };
+        const onOutside = function(e) { if (!menu.contains(e.target)) close(); };
+        document.addEventListener('mousedown', onOutside, true);
+        document.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        window.addEventListener('blur', close);
+
+        const items = Array.from(menu.children);
+        items.forEach(function(item, i) {
+            item.addEventListener('click', function(e) {
+                e.stopPropagation();
+                close();
+                actions[i].run();
+            });
+        });
+        menu.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+        menu.addEventListener('keydown', function(e) {
+            e.stopPropagation();   // que no actúen los atajos globales
+            if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+            }
+        });
+        items[0].focus({ preventScroll: true });
     }
 
     function openBulkTagPicker(btn) {
