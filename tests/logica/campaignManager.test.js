@@ -94,6 +94,23 @@ test('reordenar, describir y quitar canciones', () => {
     assert.equal(nombres(taberna.tracks), 'ba');
 });
 
+test('renombrar una canción cambia solo el nombre visible y viaja al copiarla', () => {
+    entorno.peticiones.length = 0;
+    assert.equal(gestor.renameTrack(taberna.id, 'a.mp3', '  Llegada \n al pueblo '), 'Llegada al pueblo');
+    assert.equal(taberna.tracks[0].displayName, 'Llegada al pueblo');
+    assert.equal(taberna.tracks[0].name, 'a');
+    assert.equal(guardados().length, 1);
+
+    // Vacío o igual: se queda como estaba, sin guardar
+    assert.equal(gestor.renameTrack(taberna.id, 'a.mp3', '  '), 'Llegada al pueblo');
+    assert.equal(gestor.renameTrack(taberna.id, 'a.mp3', 'Llegada al pueblo'), 'Llegada al pueblo');
+    assert.equal(gestor.renameTrack(taberna.id, 'no-existe.mp3', 'x'), null);
+    assert.equal(guardados().length, 1);
+
+    gestor.transferTracks(taberna.id, combate.id, ['a.mp3'], false);
+    assert.equal(combate.tracks[0].displayName, 'Llegada al pueblo');
+});
+
 test('copiar a otra playlist conserva la descripción pero no los tags', () => {
     const tag = gestor.createTag(taberna.id, 'Calma');
     gestor.addTagToTrack(taberna.id, 'a.mp3', tag.id);

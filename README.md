@@ -17,6 +17,7 @@
 - 🔁 **Modo loop**: Repite tu canción favorita indefinidamente
 - 📋 **Playlist drag & drop**: Reordena canciones arrastrándolas
 - 📝 **Descripción de cada playlist**: Escríbela junto a su nombre al seleccionarla
+- ✏️ **Nombres editables**: Cambia el nombre de cada canción de la biblioteca con el botón ✏️ de su fila; el archivo no se toca
 - 🏷️ **Etiquetas de colores**: Clasifica y filtra las canciones; con ✎ cambias el nombre y el color de cada etiqueta, y arrastrándolas cambias su orden
 - ⚔️ **Pasar canciones entre playlists**: Arrastra una canción (o varias seleccionadas) desde la biblioteca hasta otra playlist de la barra lateral para copiarla ahí; con **Shift** pulsado al soltar, se mueve
 - 🎧 **Preescucha al importar**: Escucha una canción con el botón ▶️ del explorador antes de añadirla, con su propia barra de progreso y volumen (el reproductor principal se pausa y se reanuda solo)

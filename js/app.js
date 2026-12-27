@@ -36,7 +36,7 @@ const TUTORIAL_STEPS = [
     {
         icon: '🎵',
         title: 'La Biblioteca',
-        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, y clic en su descripción para editarla. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.<br><span class="tutorial-hint">Arrástralas para cambiar su orden.</span>',
+        text: 'Aquí ves las canciones de la playlist. <strong>Doble clic</strong> para reproducir, clic en su descripción para editarla y <strong>✏️</strong> para cambiarle el nombre. Haz <strong>clic</strong> en una canción para seleccionarla y añadirla a la cola, etiquetarla o eliminarla; con <strong>Ctrl</strong> o <strong>Shift</strong> + clic seleccionas varias.<br><span class="tutorial-hint">Arrástralas para cambiar su orden.</span>',
         target: '#song-library',
         placement: 'above'
     },
@@ -567,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (query) {
             tracks = tracks.filter(t =>
                 t.name.toLowerCase().includes(query) ||
+                (t.displayName || '').toLowerCase().includes(query) ||
                 (t.description || '').toLowerCase().includes(query) ||
                 (t.folder || '').toLowerCase().includes(query)
             );
@@ -629,6 +630,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 '<td><div class="song-name-cell">' +
                 '<span class="song-icon">🎵</span>' +
                 '<div><div class="song-name" title="' + escapeHtml(track.name) + '">' + escapeHtml(track.displayName || track.name) + '</div>' + folder + '</div>' +
+                '<button class="btn-rename-track" title="Renombrar canción" aria-label="Renombrar canción">✏️</button>' +
                 badge + '</div></td>' +
                 '<td><div class="description-cell ' + isEmpty + '" contenteditable="false" ' +
                 'data-path="' + escapeHtml(track.path) + '" data-placeholder="Añade una descripción..." ' +
@@ -660,6 +662,8 @@ document.addEventListener('DOMContentLoaded', () => {
             row.addEventListener('click', function(e) {
                 // Ignorar clics sobre zonas con su propia acción
                 if (e.target.closest('.description-cell') ||
+                    e.target.closest('.song-name.editing') ||
+                    e.target.closest('.btn-rename-track') ||
                     e.target.closest('.btn-add-tag')) return;
 
                 var path = row.dataset.path;
@@ -724,7 +728,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Doble clic → añadir y reproducir
             row.addEventListener('dblclick', function(e) {
-                if (e.target.closest('.description-cell') || e.target.closest('.btn-add-tag')) return;
+                if (e.target.closest('.description-cell') || e.target.closest('.btn-add-tag') ||
+                    e.target.closest('.song-name.editing') || e.target.closest('.btn-rename-track')) return;
                 addTrackToQueueAndPlay(row.dataset.path);
             });
 
@@ -758,6 +763,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 campaignMgr.reorderTrack(campaign.id, draggedPath, toIndex);
                 renderLibrary();
             });
+        });
+
+        // Botón renombrar canción
+        tbody.querySelectorAll('.btn-rename-track').forEach(function(btn) {
+            btn.addEventListener('click', function() { startTrackRename(btn.closest('.song-row'), campaign); });
         });
 
         // Descripción inline edit
@@ -801,6 +811,52 @@ document.addEventListener('DOMContentLoaded', () => {
                 openTagPicker(btn, btn.dataset.path, campaign);
             });
         });
+    }
+
+    /** Edita el nombre de una canción en su propia fila */
+    function startTrackRename(row, campaign) {
+        const cell = row.querySelector('.song-name');
+        const path = row.dataset.path;
+        if (cell.contentEditable === 'true') return;
+        const original = cell.textContent;
+        // Sin arrastre mientras se edita, para poder seleccionar el texto con el ratón
+        row.draggable = false;
+        cell.contentEditable = 'true';
+        cell.spellcheck = false;
+        cell.classList.add('editing');
+        cell.focus();
+        window.getSelection().selectAllChildren(cell);
+
+        const onKey = function(e) {
+            e.stopPropagation();   // que no actúen los atajos globales
+            if (e.key === 'Escape') cell.textContent = original;
+            if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); cell.blur(); }
+        };
+        cell.addEventListener('keydown', onKey);
+        cell.addEventListener('blur', function() {
+            cell.removeEventListener('keydown', onKey);
+            cell.contentEditable = 'false';
+            cell.classList.remove('editing');
+            cell.scrollLeft = 0;
+            row.draggable = true;
+            const name = campaignMgr.renameTrack(campaign.id, path, cell.textContent) || original;
+            cell.textContent = name;
+            if (name !== original) applyTrackName(path, name);
+        }, { once: true });
+    }
+
+    /** Lleva el nombre nuevo a las copias de la canción: la cola, el reproductor y la sala */
+    function applyTrackName(path, name) {
+        const queued = playlist.getTracks().find(function(t) { return t.path === path; });
+        if (queued) {
+            queued.displayName = name;
+            renderQueue();
+        }
+        if (player.currentTrack?.path === path) {
+            player.currentTrack.displayName = name;
+            el.trackTitle.textContent = name;
+            roomHost.publish();
+        }
     }
 
     // ============================================

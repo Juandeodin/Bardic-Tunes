@@ -58,7 +58,7 @@ test('una sesión caducada pide entrar de nuevo', async ({ page }) => {
 
 test('el enlace para invitar a un café se abre en otra pestaña', async ({ page, abrirApp }) => {
     await abrirApp();
-    const enlace = page.locator('#link-coffee');
+    const enlace = page.locator('.app-header #link-coffee');
     await expect(enlace).toBeInViewport({ ratio: 1 });
     await expect(enlace).toHaveAttribute('href', 'https://buymeacoffee.com/juancas999u');
     await expect(enlace).toHaveAttribute('target', '_blank');

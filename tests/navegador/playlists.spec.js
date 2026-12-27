@@ -64,6 +64,38 @@ test('la descripción se edita en la tabla y se guarda', async ({ page, abrirApp
         .toBe('Llegada al pueblo');
 });
 
+test('el nombre de una canción se edita en la tabla y se guarda', async ({ page, abrirApp, usuario }) => {
+    const guardado = async () => (await usuario.get('/api/campaigns')).datos.campaigns[0].tracks[0].displayName;
+    const renombrar = async () => {
+        await fila(page, 'a').hover();
+        await fila(page, 'a').locator('.btn-rename-track').click();
+    };
+    await abrirApp({ campaigns: [playlist('Taberna', ['a', 'b'])] });
+    await fila(page, 'a').locator('.col-num').click();
+    await page.click('#btn-sel-queue');
+
+    await renombrar();
+    await page.keyboard.type('Noche en <b>la posada</b>');
+    await page.keyboard.press('Enter');
+    await expect(nombres(page)).toHaveText(['Noche en <b>la posada</b>', 'b']);
+    await expect(page.locator('.chip-name')).toHaveText('Noche en <b>la posada</b>');
+    await expect.poll(guardado).toBe('Noche en <b>la posada</b>');
+
+    // Escape descarta, y vacío deja el que tenía
+    await renombrar();
+    await page.keyboard.type('descartado');
+    await page.keyboard.press('Escape');
+    await renombrar();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Enter');
+    await expect(nombres(page).first()).toHaveText('Noche en <b>la posada</b>');
+
+    await page.reload();
+    await expect(nombres(page)).toHaveText(['Noche en <b>la posada</b>', 'b']);
+    await page.fill('#search-input', 'posada');
+    await expect(nombres(page)).toHaveCount(1);
+});
+
 test('cada playlist tiene su descripción junto al nombre', async ({ page, abrirApp, usuario }) => {
     const desc      = page.locator('#campaign-description');
     const guardadas = async () => (await usuario.get('/api/campaigns')).datos.campaigns.map(c => c.description || '');

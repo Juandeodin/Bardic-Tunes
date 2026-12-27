@@ -268,6 +268,22 @@ class CampaignManager {
         }
     }
 
+    /**
+     * Cambia el nombre visible de una canción; `name` (el del fichero) no se toca.
+     * Un nombre vacío se ignora. Solo guarda si cambió.
+     * @returns {string|null} nombre con el que queda, o null si la canción no existe
+     */
+    renameTrack(campaignId, path, displayName) {
+        const track = this.getCampaignById(campaignId)?.tracks.find(t => t.path === path);
+        if (!track) return null;
+        const current = track.displayName || track.name;
+        const trimmed = displayName.replace(/\s+/g, ' ').trim();
+        if (!trimmed || trimmed === current) return current;
+        track.displayName = trimmed;
+        this.save();
+        return trimmed;
+    }
+
     updateTrackDescription(campaignId, path, description) {
         const campaign = this.getCampaignById(campaignId);
         if (!campaign) return;

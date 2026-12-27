@@ -39,6 +39,16 @@ test('las canciones de las carpetas del servidor se añaden y suenan', async ({ 
     await page.click('#modal-close');
     await page.locator('.song-row .col-num').dblclick();
     await comprobarQueSuena(page, 'Bosque');
+
+    // Al renombrarla cambia también en el reproductor, y se mantiene al volver a ponerla
+    await page.hover('.song-row');
+    await page.click('.btn-rename-track');
+    await page.keyboard.type('Claro del bosque');
+    await page.keyboard.press('Enter');
+    await comprobarQueSuena(page, 'Claro del bosque');
+    await page.reload();
+    await page.locator('.song-row .col-num').dblclick();
+    await comprobarQueSuena(page, 'Claro del bosque');
 });
 
 test('una canción con # y % suena, también si se guardó con la URL antigua sin codificar', async ({ page, abrirApp, usuario }) => {

@@ -32,7 +32,7 @@ class AudioPlayer {
             if (this.onTrackLoaded) {
                 this.onTrackLoaded({
                     duration: this.audio.duration,
-                    title: this.currentTrack?.name || 'Desconocido',
+                    title: this.currentTrack?.displayName || this.currentTrack?.name || 'Desconocido',
                     folder: this.currentTrack?.folder || ''
                 });
             }

@@ -483,6 +483,18 @@ body {
     color: var(--text-primary);
 }
 
+.song-name.editing {
+    background: var(--bg-medium);
+    box-shadow: inset 0 0 0 1px var(--gold);
+    border-radius: 4px;
+    padding: 2px 6px;
+    outline: none;
+    text-overflow: clip;
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
 .song-folder {
     font-size: 0.75rem;
     color: var(--text-muted);
@@ -1463,7 +1475,8 @@ body {
     white-space: nowrap;
 }
 
-.btn-add-tag {
+.btn-add-tag,
+.btn-rename-track {
     background: none;
     border: none;
     font-size: 0.8rem;
@@ -1473,8 +1486,12 @@ body {
     transition: opacity 0.15s;
     line-height: 1;
 }
-.song-row:hover .btn-add-tag { opacity: 0.7; }
-.btn-add-tag:hover { opacity: 1 !important; }
+.btn-rename-track { flex-shrink: 0; }
+.song-row:hover .btn-add-tag,
+.song-row:hover .btn-rename-track { opacity: 0.7; }
+.btn-add-tag:hover,
+.btn-rename-track:hover,
+.btn-rename-track:focus-visible { opacity: 1 !important; }
 
 /* ============================================
    TAGS — PICKER FLOTANTE
@@ -1755,22 +1772,6 @@ body {
     color: rgba(168,165,160,0.9);
 }
 
-/* Enlace de apoyo al pie de la barra lateral */
-.link-coffee {
-    flex-shrink: 0;
-    padding: var(--spacing-sm);
-    border-top: 1px solid var(--border-color);
-    color: var(--gold);
-    font-size: 0.9rem;
-    text-align: center;
-    text-decoration: none;
-    transition: color 0.2s, background 0.2s;
-}
-.link-coffee:hover {
-    color: var(--gold-light);
-    background: rgba(201,162,39,0.08);
-}
-
 /* ============================================
    BOTÓN DE TUTORIAL (header)
    ============================================ */
@@ -1795,8 +1796,20 @@ body {
 }
 .btn-tutorial-icon { font-size: 0.95rem; line-height: 1; }
 
-@media (max-width: 600px) {
+/* Enlace de apoyo: solo el icono cuando el texto chocaría con el título centrado */
+.link-coffee { text-decoration: none; white-space: nowrap; }
+@media (max-width: 1365px) {
+    .link-coffee-text { display: none; }
+}
+
+@media (max-width: 1150px) {
     .btn-tutorial-text { display: none; }
+}
+/* Sin sitio al lado del título: los botones pasan debajo */
+@media (max-width: 960px) {
+    .header-user { position: static; transform: none; justify-content: center; margin-top: var(--spacing-xs); }
+}
+@media (max-width: 600px) {
     .admin-badge-text { display: none; }
     .admin-badge { padding: 1px 6px; }
 }
